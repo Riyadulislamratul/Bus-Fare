@@ -197,8 +197,6 @@ export const translations = {
       sortCoach: "কোচের ধরন",
       sortAc: "AC / Non-AC",
       sortOperator: "অপারেটর (A–Z)",
-      disclaimer:
-        "এই অপারেটরগুলোর কোনো উন্মুক্ত পাবলিক লাইভ-শিডিউল API নেই। আসন প্রাপ্যতা ও ছাড়ার সময় কল্পনা করে দেখানো হয় না। দূরপাল্লার টিকিটে শিক্ষার্থী ছাড় প্রযোজ্য নয়।",
       selectedTitle: "নির্বাচিত ট্রিপের তুলনা",
       openBooking: "অপারেটর বুকিং পোর্টাল",
       operatorFareTitle: "অপারেটরের টিকিট ভাড়া",
@@ -478,8 +476,6 @@ export const translations = {
       sortCoach: "Coach type",
       sortAc: "AC / Non-AC",
       sortOperator: "Operator (A–Z)",
-      disclaimer:
-        "No public open API is exposed by these operators. Live seat availability and exact departure times are not fabricated. Student concession does not apply to intercity tickets.",
       selectedTitle: "Selected trip comparison",
       openBooking: "Open operator booking",
       operatorFareTitle: "Operator ticket fare",

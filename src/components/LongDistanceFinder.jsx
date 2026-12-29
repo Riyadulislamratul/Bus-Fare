@@ -5,7 +5,6 @@ import {
   ArrowUpDown,
   Bus,
   Calendar,
-  CircleAlert,
   Clock,
   ExternalLink,
   MapPin,
@@ -89,7 +88,16 @@ export default function LongDistanceFinder({
   const [verificationFilter, setVerificationFilter] = useState("all");
   const [sortBy, setSortBy] = useState("lowest_fare");
 
+  const hasActiveSearch = Boolean(
+    origin.trim() ||
+      destination.trim() ||
+      operatorFilter !== "all" ||
+      acFilter !== "all" ||
+      verificationFilter !== "all"
+  );
+
   const results = useMemo(() => {
+    if (!hasActiveSearch) return [];
     const filtered = findLongDistanceRoutes({
       origin,
       destination,
@@ -98,7 +106,15 @@ export default function LongDistanceFinder({
       verificationFilter,
     });
     return sortLongDistanceRoutes(filtered, sortBy);
-  }, [origin, destination, acFilter, operatorFilter, verificationFilter, sortBy]);
+  }, [
+    hasActiveSearch,
+    origin,
+    destination,
+    acFilter,
+    operatorFilter,
+    verificationFilter,
+    sortBy,
+  ]);
 
   const distanceEstimate =
     selectedTrip &&
@@ -417,183 +433,181 @@ export default function LongDistanceFinder({
         </div>
       )}
 
-      {/* Disclaimer */}
-      <div className="mt-4 flex items-start gap-2 rounded-xl border border-amber-200/80 bg-amber-50 p-3 text-xs leading-5 text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200">
-        <CircleAlert size={16} className="mt-0.5 shrink-0" />
-        <p>{t.longDistance.disclaimer}</p>
-      </div>
+      {/* Results (shown only after the user searches or applies a filter) */}
+      {hasActiveSearch && (
+        <>
+          <div className="mt-6 mb-4 flex flex-wrap items-center justify-between gap-2">
+            <h3 className="font-bold text-slate-900 dark:text-white">
+              {t.longDistance.resultsTitle}
+            </h3>
+            <span className="text-sm text-slate-500 dark:text-slate-400">
+              {results.length} {t.longDistance.foundSuffix}
+            </span>
+          </div>
 
-      {/* Results count */}
-      <div className="mt-6 mb-4 flex flex-wrap items-center justify-between gap-2">
-        <h3 className="font-bold text-slate-900 dark:text-white">
-          {t.longDistance.resultsTitle}
-        </h3>
-        <span className="text-sm text-slate-500 dark:text-slate-400">
-          {results.length} {t.longDistance.foundSuffix}
-        </span>
-      </div>
+          {results.length === 0 ? (
+            <div className="rounded-2xl border border-dashed border-slate-300 px-5 py-10 text-center dark:border-slate-700">
+              <Bus className="mx-auto mb-3 text-slate-400" size={30} />
+              <p className="font-semibold text-slate-800 dark:text-slate-200">
+                {t.longDistance.emptyTitle}
+              </p>
+              <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-slate-500 dark:text-slate-400">
+                {t.longDistance.emptyBody}
+              </p>
+            </div>
+          ) : (
+            <div className="grid gap-4 md:grid-cols-2">
+              {results.map((route) => {
+                const operator = getOperatorById(route.operatorId);
+                const isSelected =
+                  selectedTrip?.id === route.id &&
+                  selectedTrip?.matchedDirection === route.matchedDirection;
 
-      {results.length === 0 ? (
-        <div className="rounded-2xl border border-dashed border-slate-300 px-5 py-10 text-center dark:border-slate-700">
-          <Bus className="mx-auto mb-3 text-slate-400" size={30} />
-          <p className="font-semibold text-slate-800 dark:text-slate-200">
-            {t.longDistance.emptyTitle}
-          </p>
-          <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-slate-500 dark:text-slate-400">
-            {t.longDistance.emptyBody}
-          </p>
-        </div>
-      ) : (
-        <div className="grid gap-4 md:grid-cols-2">
-          {results.map((route) => {
-            const operator = getOperatorById(route.operatorId);
-            const isSelected =
-              selectedTrip?.id === route.id &&
-              selectedTrip?.matchedDirection === route.matchedDirection;
+                return (
+                  <article
+                    key={`${route.id}-${route.matchedDirection}`}
+                    className={`flex flex-col justify-between rounded-2xl border p-4 transition sm:p-5 ${
+                      isSelected
+                        ? "border-blue-500 bg-blue-50/30 ring-1 ring-blue-500 dark:bg-blue-500/10"
+                        : "border-slate-200 bg-white hover:border-blue-300 hover:shadow-sm dark:border-slate-700 dark:bg-slate-800/70 dark:hover:border-blue-500"
+                    }`}
+                  >
+                    <div>
+                      <div className="flex flex-wrap items-start justify-between gap-2">
+                        <div className="flex items-center gap-3">
+                          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-slate-900 text-xs font-extrabold text-white dark:bg-slate-700">
+                            {operatorInitials(route.operatorName)}
+                          </div>
+                          <div>
+                            <h4 className="font-bold text-slate-900 dark:text-white">
+                              {route.operatorName}
+                            </h4>
+                            <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+                              {route.coachType} · {route.acType}
+                            </p>
+                          </div>
+                        </div>
 
-            return (
-              <article
-                key={`${route.id}-${route.matchedDirection}`}
-                className={`flex flex-col justify-between rounded-2xl border p-4 transition sm:p-5 ${
-                  isSelected
-                    ? "border-blue-500 bg-blue-50/30 ring-1 ring-blue-500 dark:bg-blue-500/10"
-                    : "border-slate-200 bg-white hover:border-blue-300 hover:shadow-sm dark:border-slate-700 dark:bg-slate-800/70 dark:hover:border-blue-500"
-                }`}
-              >
-                <div>
-                  <div className="flex flex-wrap items-start justify-between gap-2">
-                    <div className="flex items-center gap-3">
-                      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-slate-900 text-xs font-extrabold text-white dark:bg-slate-700">
-                        {operatorInitials(route.operatorName)}
+                        <span
+                          className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${
+                            STATUS_BADGE_STYLES[route.verificationStatus] ??
+                            STATUS_BADGE_STYLES.needs_review
+                          }`}
+                        >
+                          <ShieldCheck size={12} />
+                          {statusLabels[route.verificationStatus] ??
+                            t.longDistance.needsReview}
+                        </span>
                       </div>
-                      <div>
-                        <h4 className="font-bold text-slate-900 dark:text-white">
-                          {route.operatorName}
-                        </h4>
-                        <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-                          {route.coachType} · {route.acType}
-                        </p>
+
+                      <div className="mt-4 flex items-center gap-2 text-sm font-bold text-slate-900 dark:text-white">
+                        <span>{route.matchedOrigin}</span>
+                        <ArrowRight size={16} className="text-blue-600 dark:text-blue-400" />
+                        <span>{route.matchedDestination}</span>
+                        <span className="ml-auto rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-slate-600 dark:bg-slate-700 dark:text-slate-300">
+                          {route.serviceType === "direct"
+                            ? t.longDistance.direct
+                            : t.longDistance.viaBadge}
+                        </span>
+                      </div>
+
+                      <div className="mt-3 grid gap-2 sm:grid-cols-2">
+                        <div className="rounded-xl bg-slate-50 p-3 dark:bg-slate-900/70">
+                          <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                            {t.longDistance.publishedFare}
+                          </p>
+                          <p className="mt-0.5 text-base font-extrabold text-slate-900 dark:text-white">
+                            {formatFareDisplay(route.fare)}
+                          </p>
+                        </div>
+
+                        <div className="rounded-xl bg-slate-50 p-3 dark:bg-slate-900/70">
+                          <p className="flex items-center gap-1 text-[11px] text-slate-500 dark:text-slate-400">
+                            <Clock size={12} />
+                            {t.longDistance.departureLabel}
+                          </p>
+                          <p className="mt-0.5 text-xs font-semibold text-slate-700 dark:text-slate-200">
+                            {route.departureTime ?? t.longDistance.checkPortal}
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="mt-3 space-y-1 text-xs text-slate-600 dark:text-slate-300">
+                        {route.boardingPoints?.length > 0 && (
+                          <p>
+                            <span className="font-semibold text-slate-800 dark:text-slate-100">
+                              {t.longDistance.boarding} ({route.origin}):
+                            </span>{" "}
+                            {route.boardingPoints.join(", ")}
+                          </p>
+                        )}
+                        {route.intermediateStops?.length > 0 && (
+                          <p>
+                            <span className="font-semibold text-slate-800 dark:text-slate-100">
+                              {t.longDistance.viaStops}:
+                            </span>{" "}
+                            {route.intermediateStops.join(", ")}
+                          </p>
+                        )}
+                        {operator?.helpline && (
+                          <p>
+                            <span className="font-semibold text-slate-800 dark:text-slate-100">
+                              {t.longDistance.helpline}:
+                            </span>{" "}
+                            {operator.helpline}
+                          </p>
+                        )}
                       </div>
                     </div>
 
-                    <span
-                      className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${
-                        STATUS_BADGE_STYLES[route.verificationStatus] ??
-                        STATUS_BADGE_STYLES.needs_review
-                      }`}
-                    >
-                      <ShieldCheck size={12} />
-                      {statusLabels[route.verificationStatus] ??
-                        t.longDistance.needsReview}
-                    </span>
-                  </div>
+                    <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3 dark:border-slate-700">
+                      <div className="flex flex-col">
+                        <span className="text-[11px] text-slate-400 dark:text-slate-500">
+                          {t.longDistance.checked}: {route.lastCheckedAt}
+                        </span>
+                        {route.sourceUrl && (
+                          <a
+                            href={route.sourceUrl}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="text-[11px] font-semibold text-slate-600 underline underline-offset-2 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white"
+                          >
+                            {t.longDistance.source}
+                          </a>
+                        )}
+                      </div>
 
-                  <div className="mt-4 flex items-center gap-2 text-sm font-bold text-slate-900 dark:text-white">
-                    <span>{route.matchedOrigin}</span>
-                    <ArrowRight size={16} className="text-blue-600 dark:text-blue-400" />
-                    <span>{route.matchedDestination}</span>
-                    <span className="ml-auto rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-slate-600 dark:bg-slate-700 dark:text-slate-300">
-                      {route.serviceType === "direct"
-                        ? t.longDistance.direct
-                        : t.longDistance.viaBadge}
-                    </span>
-                  </div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => onSelectTrip?.(route)}
+                          className="inline-flex items-center gap-1.5 rounded-lg border border-blue-200 bg-blue-50 px-3 py-1.5 text-xs font-semibold text-blue-700 transition hover:bg-blue-100 dark:border-blue-500/40 dark:bg-blue-500/15 dark:text-blue-300 dark:hover:bg-blue-500/25"
+                        >
+                          <MapPinned size={13} />
+                          {isSelected
+                            ? t.longDistance.showingOnMap
+                            : t.longDistance.viewOnMap}
+                        </button>
 
-                  <div className="mt-3 grid gap-2 sm:grid-cols-2">
-                    <div className="rounded-xl bg-slate-50 p-3 dark:bg-slate-900/70">
-                      <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                        {t.longDistance.publishedFare}
-                      </p>
-                      <p className="mt-0.5 text-base font-extrabold text-slate-900 dark:text-white">
-                        {formatFareDisplay(route.fare)}
-                      </p>
+                        {route.bookingUrl && (
+                          <a
+                            href={route.bookingUrl}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="inline-flex items-center gap-1 rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-blue-700 dark:bg-blue-600 dark:hover:bg-blue-500"
+                          >
+                            {t.longDistance.book}
+                            <ExternalLink size={12} />
+                          </a>
+                        )}
+                      </div>
                     </div>
-
-                    <div className="rounded-xl bg-slate-50 p-3 dark:bg-slate-900/70">
-                      <p className="flex items-center gap-1 text-[11px] text-slate-500 dark:text-slate-400">
-                        <Clock size={12} />
-                        {t.longDistance.departureLabel}
-                      </p>
-                      <p className="mt-0.5 text-xs font-semibold text-slate-700 dark:text-slate-200">
-                        {route.departureTime ?? t.longDistance.checkPortal}
-                      </p>
-                    </div>
-                  </div>
-
-                  <div className="mt-3 space-y-1 text-xs text-slate-600 dark:text-slate-300">
-                    {route.boardingPoints?.length > 0 && (
-                      <p>
-                        <span className="font-semibold text-slate-800 dark:text-slate-100">
-                          {t.longDistance.boarding} ({route.origin}):
-                        </span>{" "}
-                        {route.boardingPoints.join(", ")}
-                      </p>
-                    )}
-                    {route.intermediateStops?.length > 0 && (
-                      <p>
-                        <span className="font-semibold text-slate-800 dark:text-slate-100">
-                          {t.longDistance.viaStops}:
-                        </span>{" "}
-                        {route.intermediateStops.join(", ")}
-                      </p>
-                    )}
-                    {operator?.helpline && (
-                      <p>
-                        <span className="font-semibold text-slate-800 dark:text-slate-100">
-                          {t.longDistance.helpline}:
-                        </span>{" "}
-                        {operator.helpline}
-                      </p>
-                    )}
-                  </div>
-                </div>
-
-                <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3 dark:border-slate-700">
-                  <div className="flex flex-col">
-                    <span className="text-[11px] text-slate-400 dark:text-slate-500">
-                      {t.longDistance.checked}: {route.lastCheckedAt}
-                    </span>
-                    {route.sourceUrl && (
-                      <a
-                        href={route.sourceUrl}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="text-[11px] font-semibold text-slate-600 underline underline-offset-2 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white"
-                      >
-                        {t.longDistance.source}
-                      </a>
-                    )}
-                  </div>
-
-                  <div className="flex flex-wrap items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() => onSelectTrip?.(route)}
-                      className="inline-flex items-center gap-1.5 rounded-lg border border-blue-200 bg-blue-50 px-3 py-1.5 text-xs font-semibold text-blue-700 transition hover:bg-blue-100 dark:border-blue-500/40 dark:bg-blue-500/15 dark:text-blue-300 dark:hover:bg-blue-500/25"
-                    >
-                      <MapPinned size={13} />
-                      {isSelected
-                        ? t.longDistance.showingOnMap
-                        : t.longDistance.viewOnMap}
-                    </button>
-
-                    {route.bookingUrl && (
-                      <a
-                        href={route.bookingUrl}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="inline-flex items-center gap-1 rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-blue-700 dark:bg-blue-600 dark:hover:bg-blue-500"
-                      >
-                        {t.longDistance.book}
-                        <ExternalLink size={12} />
-                      </a>
-                    )}
-                  </div>
-                </div>
-              </article>
-            );
-          })}
-        </div>
+                  </article>
+                );
+              })}
+            </div>
+          )}
+        </>
       )}
     </section>
   );
