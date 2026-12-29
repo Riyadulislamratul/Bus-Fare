@@ -1,5 +1,4 @@
 import { useEffect } from "react";
-
 import {
   MapContainer,
   TileLayer,
@@ -9,12 +8,11 @@ import {
   useMap,
   useMapEvents,
 } from "react-leaflet";
-
 import L from "leaflet";
-
 import markerIcon2x from "leaflet/dist/images/marker-icon-2x.png";
 import markerIcon from "leaflet/dist/images/marker-icon.png";
 import markerShadow from "leaflet/dist/images/marker-shadow.png";
+import { useLanguage } from "../i18n/LanguageContext";
 
 delete L.Icon.Default.prototype._getIconUrl;
 
@@ -27,10 +25,7 @@ L.Icon.Default.mergeOptions({
 function MapClickHandler({ onMapClick }) {
   useMapEvents({
     click(event) {
-      onMapClick([
-        event.latlng.lat,
-        event.latlng.lng,
-      ]);
+      onMapClick([event.latlng.lat, event.latlng.lng]);
     },
   });
 
@@ -68,8 +63,10 @@ export default function MapView({
   routeCoordinates = [],
   onMapClick,
 }) {
+  const { t } = useLanguage();
+
   return (
-    <div className="h-[420px] w-full overflow-hidden rounded-2xl">
+    <div className="h-[340px] w-full overflow-hidden rounded-2xl border border-slate-200 sm:h-[420px] dark:border-slate-700">
       <MapContainer
         center={[23.8103, 90.4125]}
         zoom={12}
@@ -92,19 +89,23 @@ export default function MapView({
         {Array.isArray(routeCoordinates) && routeCoordinates.length >= 2 && (
           <Polyline
             positions={routeCoordinates}
-            pathOptions={{ color: "#059669", weight: 5, opacity: 0.85 }}
+            pathOptions={{ color: "#059669", weight: 5, opacity: 0.9 }}
           />
         )}
 
         {origin && (
           <Marker position={origin.coordinates}>
-            <Popup>Starting point: {origin.name}</Popup>
+            <Popup>
+              {t.map.originPopup}: {origin.name}
+            </Popup>
           </Marker>
         )}
 
         {destination && (
           <Marker position={destination.coordinates}>
-            <Popup>Destination: {destination.name}</Popup>
+            <Popup>
+              {t.map.destPopup}: {destination.name}
+            </Popup>
           </Marker>
         )}
       </MapContainer>

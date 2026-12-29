@@ -1,7 +1,5 @@
-
 import { useEffect, useState } from "react";
 import {
-  Bus,
   MapPin,
   Navigation,
   RotateCcw,
@@ -11,21 +9,31 @@ import {
   MapPinned,
   ArrowRight,
   ArrowUpDown,
-  Sparkles,
   CheckCircle2,
   History,
   Trash2,
   ArrowUpRight,
   BookmarkCheck,
+  ShieldCheck,
+  Calculator,
+  Info,
+  Mail,
 } from "lucide-react";
 
+import Header from "./components/Header";
+import HeroSection from "./components/HeroSection";
+import Footer from "./components/Footer";
+import Toast from "./components/Toast";
+import { MetricSkeleton } from "./components/Skeleton";
 import MapView from "./components/MapView";
 import LocationSearch from "./components/LocationSearch";
 import FareSummary from "./components/FareSummary";
-import { fareRates, calculateFare, formatTaka } from "./data/fareRates";
 import BusRouteFinder from "./components/BusRouteFinder";
 import LongDistanceFinder from "./components/LongDistanceFinder";
+
+import { fareRates, calculateFare, formatTaka } from "./data/fareRates";
 import { getCityCoordinates } from "./utils/cityCoordinates";
+import { useLanguage } from "./i18n/LanguageContext";
 
 const HISTORY_KEY = "bus-fare-bd-journey-history";
 const MAX_HISTORY = 10;
@@ -41,6 +49,8 @@ function loadJourneyHistory() {
 }
 
 export default function App() {
+  const { language, t } = useLanguage();
+
   const [origin, setOrigin] = useState(null);
   const [destination, setDestination] = useState(null);
   const [focusPoint, setFocusPoint] = useState(null);
@@ -56,8 +66,18 @@ export default function App() {
   );
 
   const [journeyHistory, setJourneyHistory] = useState(loadJourneyHistory);
-  const [historyMessage, setHistoryMessage] = useState("");
   const [selectedLongDistanceTrip, setSelectedLongDistanceTrip] = useState(null);
+  const [toast, setToast] = useState(null);
+
+  function showToast(message, type = "info") {
+    setToast({ message, type });
+  }
+
+  useEffect(() => {
+    if (!toast) return undefined;
+    const timer = setTimeout(() => setToast(null), 3500);
+    return () => clearTimeout(timer);
+  }, [toast]);
 
   function resetRouteState() {
     setRouteCoordinates([]);
@@ -75,7 +95,13 @@ export default function App() {
     category
   ) {
     const bus = fareRates.find((item) => item.id === category);
-    if (!bus || !journeyOrigin || !journeyDestination || !Number.isFinite(km) || km <= 0) {
+    if (
+      !bus ||
+      !journeyOrigin ||
+      !journeyDestination ||
+      !Number.isFinite(km) ||
+      km <= 0
+    ) {
       return;
     }
 
@@ -104,7 +130,7 @@ export default function App() {
       try {
         localStorage.setItem(HISTORY_KEY, JSON.stringify(updated));
       } catch {
-        // Continue working if browser storage is unavailable.
+        // Ignore storage errors
       }
 
       return updated;
@@ -113,12 +139,23 @@ export default function App() {
 
   function handleCategoryChange(categoryId) {
     setSelectedCategory(categoryId);
-    if (routeStatus === "success" && origin && destination && Number.isFinite(distanceKm)) {
-      saveJourneyToHistory(origin, destination, distanceKm, durationMinutes, categoryId);
+    if (
+      routeStatus === "success" &&
+      origin &&
+      destination &&
+      Number.isFinite(distanceKm)
+    ) {
+      saveJourneyToHistory(
+        origin,
+        destination,
+        distanceKm,
+        durationMinutes,
+        categoryId
+      );
     }
   }
 
-  // Calculate the road route via OSRM whenever both locations change.
+  // Calculate OSRM road route whenever origin and destination change.
   useEffect(() => {
     if (!origin || !destination) {
       return undefined;
@@ -136,7 +173,7 @@ export default function App() {
         setDistanceKm(null);
         setDurationMinutes(null);
         setRouteStatus("error");
-        setRouteError("Choose two different locations to calculate a route.");
+        setRouteError(t.localBus.sameStopError);
         return;
       }
 
@@ -158,13 +195,13 @@ export default function App() {
         const response = await fetch(url, { signal: controller.signal });
 
         if (!response.ok) {
-          throw new Error("The routing service is unavailable. Please try again.");
+          throw new Error(t.journey.overviewErrorTitle);
         }
 
         const data = await response.json();
 
         if (data.code !== "Ok" || !data.routes?.length) {
-          throw new Error("No road route was found for these locations.");
+          throw new Error(t.journey.overviewErrorTitle);
         }
 
         const route = data.routes[0];
@@ -186,7 +223,7 @@ export default function App() {
         setDistanceKm(null);
         setDurationMinutes(null);
         setRouteStatus("error");
-        setRouteError(error.message || "Unable to calculate the route.");
+        setRouteError(error.message || t.journey.overviewErrorTitle);
       }
     }
 
@@ -197,7 +234,7 @@ export default function App() {
 
   function handleMapClick(coordinates) {
     const point = {
-      name: "Map-selected point",
+      name: language === "bn" ? "ম্যাপ থেকে নির্বাচিত" : "Map-selected point",
       coordinates,
     };
 
@@ -211,7 +248,6 @@ export default function App() {
 
     setSelectedLongDistanceTrip(null);
     setFocusPoint(coordinates);
-    setHistoryMessage("");
   }
 
   function handleSearchSelection(type, location) {
@@ -220,7 +256,6 @@ export default function App() {
 
     setSelectedLongDistanceTrip(null);
     setFocusPoint(location.coordinates);
-    setHistoryMessage("");
   }
 
   function handleSelectLongDistanceTrip(route) {
@@ -231,28 +266,27 @@ export default function App() {
 
     if (originCoords && destCoords) {
       setOrigin({
-        name: `${route.matchedOrigin} (city reference)`,
+        name: `${route.matchedOrigin}`,
         coordinates: originCoords,
       });
       setDestination({
-        name: `${route.matchedDestination} (city reference)`,
+        name: `${route.matchedDestination}`,
         coordinates: destCoords,
       });
       setFocusPoint(originCoords);
-      setHistoryMessage(
-        `Showing ${route.operatorName}: ${route.matchedOrigin} → ${route.matchedDestination} on the map.`
-      );
-      window.scrollTo({ top: 380, behavior: "smooth" });
+      showToast(t.toasts.tripSelected, "success");
+
+      const mapSection = document.getElementById("routes");
+      mapSection?.scrollIntoView({ behavior: "smooth" });
     }
   }
 
   function swapLocations() {
     if (!origin || !destination) return;
-
     setOrigin(destination);
     setDestination(origin);
     setFocusPoint(destination.coordinates);
-    setHistoryMessage("");
+    showToast(t.toasts.swapped, "info");
   }
 
   function resetLocations() {
@@ -261,46 +295,39 @@ export default function App() {
     setFocusPoint(null);
     setSelectedLongDistanceTrip(null);
     resetRouteState();
-    setHistoryMessage("");
   }
 
   function restoreJourney(journey) {
     setOrigin(journey.origin);
     setDestination(journey.destination);
     setFocusPoint(journey.origin.coordinates);
-
     if (journey.selectedCategory) {
       setSelectedCategory(journey.selectedCategory);
     }
-
-    setHistoryMessage("Journey restored. Recalculating the latest route.");
-    window.scrollTo({ top: 0, behavior: "smooth" });
+    showToast(t.history.restoredMsg, "success");
+    document.getElementById("routes")?.scrollIntoView({ behavior: "smooth" });
   }
 
   function clearHistory() {
     setJourneyHistory([]);
-
     try {
       localStorage.removeItem(HISTORY_KEY);
-      setHistoryMessage("Journey history cleared.");
     } catch {
-      setHistoryMessage("History cleared for this session.");
+      // Ignore storage errors
     }
+    showToast(t.toasts.historyCleared, "info");
   }
 
   function formatCoordinates(location) {
-    if (!location) return "Waiting for selection";
-
+    if (!location) return t.journey.waiting;
     const [lat, lng] = location.coordinates;
     return `${lat.toFixed(5)}, ${lng.toFixed(5)}`;
   }
 
   function formatDate(value) {
     const date = new Date(value);
-
-    if (!value || Number.isNaN(date.getTime())) return "Previously saved";
-
-    return date.toLocaleString("en-BD", {
+    if (!value || Number.isNaN(date.getTime())) return "—";
+    return date.toLocaleString(language === "bn" ? "bn-BD" : "en-BD", {
       day: "numeric",
       month: "short",
       year: "numeric",
@@ -312,151 +339,16 @@ export default function App() {
   const journeyReady = Boolean(origin && destination);
 
   return (
-    <main className="min-h-screen bg-slate-50 text-slate-900">
-      {/* Header */}
-      <header className="sticky top-0 z-20 border-b border-slate-200/80 bg-white/90 backdrop-blur-xl">
-        <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-4 py-4 sm:px-6 lg:px-8">
-          <div className="flex items-center gap-3">
-            <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-emerald-600 text-white shadow-lg shadow-emerald-600/20">
-              <Bus size={24} />
-            </div>
-            <div>
-              <h1 className="text-xl font-extrabold tracking-tight">
-                Bus Fare <span className="text-emerald-600">BD</span>
-              </h1>
-              <p className="text-xs text-slate-500">
-                Smarter journeys across Bangladesh
-              </p>
-            </div>
-          </div>
+    <div className="min-h-screen bg-slate-50 text-slate-900 transition-colors duration-200 dark:bg-slate-950 dark:text-slate-100">
+      <Header />
 
-          <span className="hidden items-center gap-2 rounded-full border border-emerald-100 bg-emerald-50 px-3 py-2 text-sm font-medium text-emerald-700 sm:inline-flex">
-            <span className="h-2 w-2 rounded-full bg-emerald-500" />
-            Route planner
-          </span>
-        </div>
-      </header>
+      <HeroSection />
 
-      <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
-        {/* Hero */}
-        <section className="mb-7">
-          <div className="mb-4 inline-flex items-center gap-2 rounded-full border border-emerald-100 bg-white px-3 py-1.5 text-sm font-semibold text-emerald-700 shadow-sm">
-            <Sparkles size={15} />
-            Your journey, made simpler
-          </div>
+      <main className="mx-auto max-w-7xl px-4 py-10 sm:px-6 lg:px-8">
+        {/* Local Bus Finder (Phase 1) */}
+        <BusRouteFinder />
 
-          <h2 className="text-3xl font-extrabold leading-tight tracking-tight sm:text-4xl lg:text-5xl">
-            Know your route.
-            <br />
-            <span className="text-emerald-600">Plan your fare.</span>
-          </h2>
-
-          <p className="mt-3 max-w-2xl text-sm leading-7 text-slate-600 sm:text-base">
-            Choose your starting point and destination to explore the road
-            route, estimated distance, travel time, and bus fare.
-          </p>
-        </section>
-
-        {/* Journey progress */}
-        <section className="mb-6 grid grid-cols-1 gap-3 sm:grid-cols-3">
-          {[
-            {
-              title: "Starting point",
-              value: origin ? "Selected" : "Not selected",
-              icon: MapPin,
-              style: "bg-emerald-50 text-emerald-700",
-            },
-            {
-              title: "Destination",
-              value: destination ? "Selected" : "Not selected",
-              icon: Navigation,
-              style: "bg-blue-50 text-blue-700",
-            },
-            {
-              title: "Road route",
-              value:
-                routeStatus === "success"
-                  ? "Calculated"
-                  : routeStatus === "loading"
-                    ? "Calculating..."
-                    : routeStatus === "error"
-                      ? "Unavailable"
-                      : "Awaiting locations",
-              icon: Route,
-              style: "bg-violet-50 text-violet-700",
-            },
-          ].map(({ title, value, icon: Icon, style }) => (
-            <div
-              key={title}
-              className="flex items-center gap-3 rounded-2xl border border-slate-200 bg-white p-4"
-            >
-              <div className={`flex h-10 w-10 items-center justify-center rounded-xl ${style}`}>
-                <Icon size={20} />
-              </div>
-              <div>
-                <p className="text-sm font-semibold">{title}</p>
-                <p className="mt-0.5 text-xs text-slate-500">{value}</p>
-              </div>
-            </div>
-          ))}
-        </section>
-
-        {/* Search controls: full-width row */}
-        <section className="mb-6 rounded-3xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
-          <div className="mb-4 flex items-center gap-2">
-            <Navigation size={20} className="text-emerald-600" />
-            <div>
-              <h3 className="font-bold tracking-tight">Plan your journey</h3>
-              <p className="text-sm text-slate-500">
-                Search for your origin and destination.
-              </p>
-            </div>
-          </div>
-
-          <LocationSearch onSelectLocation={handleSearchSelection} />
-        </section>
-
-        {/* Full-width map */}
-        <section className="mb-6 overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-sm">
-          <div className="flex flex-wrap items-center justify-between gap-3 p-5 sm:p-6">
-            <div className="flex items-center gap-3">
-              <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-50 text-emerald-700">
-                <MapPinned size={20} />
-              </div>
-              <div>
-                <h3 className="font-bold tracking-tight">Explore the map</h3>
-                <p className="text-sm text-slate-500">
-                  Click once for your origin, then again for your destination.
-                </p>
-              </div>
-            </div>
-
-            <button
-              type="button"
-              onClick={resetLocations}
-              className="inline-flex items-center gap-2 rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm font-semibold transition hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-emerald-500"
-            >
-              <RotateCcw size={15} />
-              Reset
-            </button>
-          </div>
-
-          <div className="px-3 sm:px-5">
-            <MapView
-              origin={origin}
-              destination={destination}
-              focusPoint={focusPoint}
-              routeCoordinates={routeCoordinates}
-              onMapClick={handleMapClick}
-            />
-          </div>
-
-          <div className="flex items-start gap-2 px-5 py-4 text-xs leading-5 text-slate-500">
-            <MousePointer2 size={16} className="mt-0.5 shrink-0" />
-            Map data © OpenStreetMap contributors.
-          </div>
-        </section>
-<BusRouteFinder />
+        {/* Long-Distance Bus Search & Comparison (Phase 2 & 3) */}
         <LongDistanceFinder
           onSelectTrip={handleSelectLongDistanceTrip}
           selectedTrip={selectedLongDistanceTrip}
@@ -465,268 +357,476 @@ export default function App() {
           routeStatus={routeStatus}
           routeError={routeError}
         />
-        {/* Balanced results dashboard */}
-        <section className="grid items-start gap-6 lg:grid-cols-2">
-          {/* Journey details */}
-          <div className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
-            <div className="flex items-center justify-between gap-3">
-              <div>
-                <h3 className="text-lg font-bold tracking-tight">Your journey</h3>
-                <p className="mt-1 text-sm text-slate-500">Selected locations</p>
-              </div>
-              <Route size={21} className="text-slate-500" />
-            </div>
 
-            <div className="mt-5 space-y-3">
-              <div className="rounded-2xl border border-emerald-100 bg-emerald-50/70 p-4">
-                <p className="text-xs font-bold uppercase tracking-wider text-emerald-800">
-                  From
-                </p>
-                <p className="mt-2 break-words text-sm font-semibold leading-6">
-                  {origin?.name ?? "Not selected"}
-                </p>
-                <p className="mt-1 break-words text-xs text-slate-500">
-                  {formatCoordinates(origin)}
-                </p>
-              </div>
-
-              <div className="flex justify-center">
-                <button
-                  type="button"
-                  onClick={swapLocations}
-                  disabled={!journeyReady}
-                  className="inline-flex items-center gap-2 rounded-full border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-600 transition hover:border-emerald-300 hover:bg-emerald-50 hover:text-emerald-700 disabled:cursor-not-allowed disabled:opacity-40"
+        {/* Routes & Interactive Map Dashboard */}
+        <div id="routes" className="scroll-mt-24 space-y-6">
+          {/* Progress row */}
+          <section className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+            {[
+              {
+                title: t.progress.origin,
+                value: origin ? t.progress.selected : t.progress.notSelected,
+                icon: MapPin,
+                style:
+                  "bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-400",
+              },
+              {
+                title: t.progress.destination,
+                value: destination ? t.progress.selected : t.progress.notSelected,
+                icon: Navigation,
+                style:
+                  "bg-blue-50 text-blue-700 dark:bg-blue-500/15 dark:text-blue-400",
+              },
+              {
+                title: t.progress.route,
+                value:
+                  routeStatus === "success"
+                    ? t.progress.calculated
+                    : routeStatus === "loading"
+                      ? t.progress.calculating
+                      : routeStatus === "error"
+                        ? t.progress.unavailable
+                        : t.progress.awaiting,
+                icon: Route,
+                style:
+                  "bg-violet-50 text-violet-700 dark:bg-violet-500/15 dark:text-violet-400",
+              },
+            ].map(({ title, value, icon: Icon, style }) => (
+              <div
+                key={title}
+                className="flex items-center gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900"
+              >
+                <div
+                  className={`flex h-10 w-10 items-center justify-center rounded-xl ${style}`}
                 >
-                  <ArrowUpDown size={16} />
-                  Swap locations
-                </button>
+                  <Icon size={20} />
+                </div>
+                <div>
+                  <p className="text-sm font-bold text-slate-900 dark:text-white">
+                    {title}
+                  </p>
+                  <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+                    {value}
+                  </p>
+                </div>
               </div>
+            ))}
+          </section>
 
-              <div className="rounded-2xl border border-blue-100 bg-blue-50/70 p-4">
-                <p className="text-xs font-bold uppercase tracking-wider text-blue-800">
-                  To
-                </p>
-                <p className="mt-2 break-words text-sm font-semibold leading-6">
-                  {destination?.name ?? "Not selected"}
-                </p>
-                <p className="mt-1 break-words text-xs text-slate-500">
-                  {formatCoordinates(destination)}
+          {/* Search card */}
+          <section className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6 dark:border-slate-800 dark:bg-slate-900">
+            <div className="mb-4 flex items-center gap-2.5">
+              <Navigation size={20} className="text-emerald-600 dark:text-emerald-400" />
+              <div>
+                <h2 className="text-lg font-bold tracking-tight text-slate-900 dark:text-white">
+                  {t.search.planTitle}
+                </h2>
+                <p className="text-sm text-slate-500 dark:text-slate-400">
+                  {t.search.planSubtitle}
                 </p>
               </div>
             </div>
+            <LocationSearch onSelectLocation={handleSearchSelection} />
+          </section>
 
-            {journeyReady && (
+          {/* Map card */}
+          <section className="overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900">
+            <div className="flex flex-wrap items-center justify-between gap-3 p-5 sm:p-6">
+              <div className="flex items-center gap-3">
+                <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-400">
+                  <MapPinned size={20} />
+                </div>
+                <div>
+                  <h2 className="text-lg font-bold tracking-tight text-slate-900 dark:text-white">
+                    {t.map.title}
+                  </h2>
+                  <p className="text-sm text-slate-500 dark:text-slate-400">
+                    {t.map.subtitle}
+                  </p>
+                </div>
+              </div>
+
               <button
                 type="button"
                 onClick={resetLocations}
-                className="mt-4 w-full rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-600 transition hover:bg-slate-50"
+                className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
               >
-                Clear journey
+                <RotateCcw size={15} />
+                {t.map.reset}
               </button>
-            )}
-          </div>
-
-          {/* Route overview */}
-          <div className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
-            <div className="flex items-center gap-2">
-              <Navigation size={20} className="text-emerald-600" />
-              <h3 className="text-lg font-bold tracking-tight">Route overview</h3>
             </div>
 
-            {routeStatus === "idle" && (
-              <p className="mt-4 rounded-2xl bg-slate-50 p-4 text-sm leading-6 text-slate-600">
-                Select two locations to calculate road distance and estimated
-                driving time.
-              </p>
-            )}
+            <div className="relative px-3 sm:px-5">
+              {routeStatus === "loading" && (
+                <div className="absolute left-6 top-3 z-20 inline-flex items-center gap-2 rounded-xl bg-slate-900/90 px-3 py-1.5 text-xs font-semibold text-white shadow-lg">
+                  <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-emerald-400 border-t-transparent" />
+                  {t.map.loading}
+                </div>
+              )}
+              <MapView
+                origin={origin}
+                destination={destination}
+                focusPoint={focusPoint}
+                routeCoordinates={routeCoordinates}
+                onMapClick={handleMapClick}
+              />
+            </div>
 
-            {routeStatus === "loading" && (
-              <div role="status" className="mt-4 flex items-center gap-3 rounded-2xl bg-emerald-50 p-4">
-                <div className="h-5 w-5 animate-spin rounded-full border-2 border-emerald-600 border-t-transparent" />
-                <p className="text-sm font-medium text-emerald-800">
-                  Calculating your road route...
-                </p>
+            <div className="flex items-start gap-2 px-5 py-4 text-xs leading-5 text-slate-500 dark:text-slate-400">
+              <MousePointer2 size={15} className="mt-0.5 shrink-0" />
+              {t.map.attribution}
+            </div>
+          </section>
+
+          {/* Journey details & Route overview */}
+          <section className="grid items-start gap-6 lg:grid-cols-2">
+            <div className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6 dark:border-slate-800 dark:bg-slate-900">
+              <div className="flex items-center justify-between gap-3">
+                <div>
+                  <h3 className="text-lg font-bold tracking-tight text-slate-900 dark:text-white">
+                    {t.journey.title}
+                  </h3>
+                  <p className="mt-0.5 text-sm text-slate-500 dark:text-slate-400">
+                    {t.journey.subtitle}
+                  </p>
+                </div>
+                <Route size={21} className="text-slate-400" />
               </div>
-            )}
 
-            {routeStatus === "error" && (
-              <div role="alert" className="mt-4 rounded-2xl border border-red-100 bg-red-50 p-4">
-                <p className="text-sm font-semibold text-red-700">
-                  Could not calculate route
-                </p>
-                <p className="mt-1 text-sm leading-6 text-red-600">{routeError}</p>
-              </div>
-            )}
-
-            {routeStatus === "success" && (
-              <>
-                <div className="mt-4 grid grid-cols-2 gap-3">
-                  <div className="rounded-2xl bg-emerald-50 p-4">
-                    <p className="text-sm font-medium text-emerald-800">
-                      Road distance
-                    </p>
-                    <p className="mt-2 text-3xl font-extrabold tracking-tight">
-                      {distanceKm.toFixed(2)}
-                    </p>
-                    <p className="text-xs text-slate-500">kilometres</p>
-                  </div>
-
-                  <div className="rounded-2xl bg-blue-50 p-4">
-                    <p className="text-sm font-medium text-blue-800">
-                      Driving time
-                    </p>
-                    <p className="mt-2 text-3xl font-extrabold tracking-tight">
-                      {Math.round(durationMinutes)}
-                    </p>
-                    <p className="text-xs text-slate-500">minutes</p>
-                  </div>
+              <div className="mt-5 space-y-3">
+                <div className="rounded-2xl border border-emerald-100 bg-emerald-50/70 p-4 dark:border-emerald-500/30 dark:bg-emerald-500/10">
+                  <p className="text-xs font-bold uppercase tracking-wider text-emerald-800 dark:text-emerald-300">
+                    {t.journey.from}
+                  </p>
+                  <p className="mt-1.5 break-words text-sm font-semibold text-slate-900 dark:text-white">
+                    {origin?.name ?? t.journey.notSelected}
+                  </p>
+                  <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+                    {formatCoordinates(origin)}
+                  </p>
                 </div>
 
-                <div className="mt-4 flex items-center gap-2 text-sm text-emerald-700">
-                  <CheckCircle2 size={17} />
-                  Route calculated successfully
+                <div className="flex justify-center">
+                  <button
+                    type="button"
+                    onClick={swapLocations}
+                    disabled={!journeyReady}
+                    className="inline-flex items-center gap-2 rounded-full border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-700 transition hover:border-emerald-400 hover:bg-emerald-50 hover:text-emerald-700 disabled:opacity-40 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:border-emerald-500"
+                  >
+                    <ArrowUpDown size={16} />
+                    {t.journey.swap}
+                  </button>
                 </div>
-              </>
-            )}
 
-            <div className="mt-4 flex items-start gap-2 rounded-xl border border-slate-200 p-3">
-              <Clock3 size={16} className="mt-0.5 shrink-0 text-slate-400" />
-              <p className="text-xs leading-5 text-slate-500">
-                Driving time is an estimate, not a bus timetable. Actual bus
-                routes and journey times may differ.
-              </p>
-            </div>
-          </div>
-
-          {/* Fare calculator spans full width */}
-          <div className="lg:col-span-2">
-            <FareSummary
-              distanceKm={routeStatus === "success" ? distanceKm : null}
-              selectedCategory={selectedCategory}
-              onCategoryChange={handleCategoryChange}
-            />
-          </div>
-        </section>
-
-        {/* Journey history */}
-        <section className="mt-6 overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-sm">
-          <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-100 p-5 sm:p-6">
-            <div className="flex items-center gap-3">
-              <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-violet-50 text-violet-700">
-                <History size={22} />
+                <div className="rounded-2xl border border-blue-100 bg-blue-50/70 p-4 dark:border-blue-500/30 dark:bg-blue-500/10">
+                  <p className="text-xs font-bold uppercase tracking-wider text-blue-800 dark:text-blue-300">
+                    {t.journey.to}
+                  </p>
+                  <p className="mt-1.5 break-words text-sm font-semibold text-slate-900 dark:text-white">
+                    {destination?.name ?? t.journey.notSelected}
+                  </p>
+                  <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+                    {formatCoordinates(destination)}
+                  </p>
+                </div>
               </div>
-              <div>
-                <h3 className="text-lg font-bold tracking-tight">Recent journeys</h3>
-                <p className="mt-1 text-sm text-slate-500">
-                  Your last {MAX_HISTORY} calculated journeys on this device
+
+              {journeyReady && (
+                <button
+                  type="button"
+                  onClick={resetLocations}
+                  className="mt-4 w-full rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-600 transition hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+                >
+                  {t.journey.clear}
+                </button>
+              )}
+            </div>
+
+            <div className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6 dark:border-slate-800 dark:bg-slate-900">
+              <div className="flex items-center gap-2">
+                <Navigation size={20} className="text-emerald-600 dark:text-emerald-400" />
+                <h3 className="text-lg font-bold tracking-tight text-slate-900 dark:text-white">
+                  {t.journey.overviewTitle}
+                </h3>
+              </div>
+
+              {routeStatus === "idle" && (
+                <p className="mt-4 rounded-2xl bg-slate-50 p-4 text-sm leading-6 text-slate-600 dark:bg-slate-800/70 dark:text-slate-300">
+                  {t.journey.overviewIdle}
+                </p>
+              )}
+
+              {routeStatus === "loading" && (
+                <div className="mt-4 space-y-2">
+                  <p className="text-xs font-semibold text-emerald-700 dark:text-emerald-400">
+                    {t.journey.overviewLoading}
+                  </p>
+                  <MetricSkeleton />
+                </div>
+              )}
+
+              {routeStatus === "error" && (
+                <div
+                  role="alert"
+                  className="mt-4 rounded-2xl border border-rose-200 bg-rose-50 p-4 dark:border-rose-500/30 dark:bg-rose-500/10"
+                >
+                  <p className="text-sm font-semibold text-rose-700 dark:text-rose-300">
+                    {t.journey.overviewErrorTitle}
+                  </p>
+                  <p className="mt-1 text-sm text-rose-600 dark:text-rose-200">
+                    {routeError}
+                  </p>
+                </div>
+              )}
+
+              {routeStatus === "success" && (
+                <>
+                  <div className="mt-4 grid grid-cols-2 gap-3">
+                    <div className="rounded-2xl bg-emerald-50 p-4 dark:bg-emerald-500/10">
+                      <p className="text-xs font-semibold text-emerald-800 dark:text-emerald-300">
+                        {t.journey.distanceLabel}
+                      </p>
+                      <p className="mt-2 text-3xl font-extrabold text-slate-900 dark:text-white">
+                        {distanceKm.toFixed(2)}
+                      </p>
+                      <p className="text-xs text-slate-500 dark:text-slate-400">
+                        {t.journey.kmUnit}
+                      </p>
+                    </div>
+
+                    <div className="rounded-2xl bg-blue-50 p-4 dark:bg-blue-500/10">
+                      <p className="text-xs font-semibold text-blue-800 dark:text-blue-300">
+                        {t.journey.timeLabel}
+                      </p>
+                      <p className="mt-2 text-3xl font-extrabold text-slate-900 dark:text-white">
+                        {Math.round(durationMinutes)}
+                      </p>
+                      <p className="text-xs text-slate-500 dark:text-slate-400">
+                        {t.journey.minUnit}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="mt-4 flex items-center gap-2 text-sm font-medium text-emerald-700 dark:text-emerald-400">
+                    <CheckCircle2 size={17} />
+                    {t.journey.successMsg}
+                  </div>
+                </>
+              )}
+
+              <div className="mt-4 flex items-start gap-2 rounded-xl border border-slate-200 p-3 dark:border-slate-700">
+                <Clock3 size={16} className="mt-0.5 shrink-0 text-slate-400" />
+                <p className="text-xs leading-5 text-slate-500 dark:text-slate-400">
+                  {t.journey.estimateNote}
                 </p>
               </div>
             </div>
 
-            {journeyHistory.length > 0 && (
-              <button
-                type="button"
-                onClick={clearHistory}
-                className="inline-flex items-center gap-2 rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm font-semibold text-slate-600 transition hover:border-red-200 hover:bg-red-50 hover:text-red-700"
-              >
-                <Trash2 size={15} />
-                Clear history
-              </button>
-            )}
-          </div>
+            <div className="lg:col-span-2">
+              <FareSummary
+                distanceKm={routeStatus === "success" ? distanceKm : null}
+                selectedCategory={selectedCategory}
+                onCategoryChange={handleCategoryChange}
+              />
+            </div>
+          </section>
 
-          <div className="p-5 sm:p-6">
-            {historyMessage && (
-              <p role="status" className="mb-4 rounded-xl bg-emerald-50 px-4 py-3 text-sm text-emerald-800">
-                {historyMessage}
-              </p>
-            )}
-
-            {journeyHistory.length === 0 ? (
-              <div className="rounded-2xl border border-dashed border-slate-200 px-5 py-10 text-center">
-                <BookmarkCheck size={25} className="mx-auto text-slate-400" />
-                <h4 className="mt-3 font-bold text-slate-800">
-                  No journeys saved yet
-                </h4>
-                <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-slate-500">
-                  Calculate a route and it will appear here automatically.
-                </p>
+          {/* Recent journeys */}
+          <section className="overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900">
+            <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-100 p-5 sm:p-6 dark:border-slate-800">
+              <div className="flex items-center gap-3">
+                <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-violet-50 text-violet-700 dark:bg-violet-500/15 dark:text-violet-400">
+                  <History size={22} />
+                </div>
+                <div>
+                  <h3 className="text-lg font-bold tracking-tight text-slate-900 dark:text-white">
+                    {t.history.title}
+                  </h3>
+                  <p className="mt-0.5 text-sm text-slate-500 dark:text-slate-400">
+                    {t.history.subtitle}
+                  </p>
+                </div>
               </div>
-            ) : (
-              <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-                {journeyHistory.map((journey) => {
-                  const bus = fareRates.find(
-                    (item) => item.id === journey.selectedCategory
-                  );
 
-                  return (
-                    <article
-                      key={journey.id}
-                      className="rounded-2xl border border-slate-200 p-4 transition hover:border-emerald-200 hover:shadow-sm"
-                    >
-                      <p className="text-xs text-slate-400">
-                        {formatDate(journey.savedAt)}
-                      </p>
+              {journeyHistory.length > 0 && (
+                <button
+                  type="button"
+                  onClick={clearHistory}
+                  className="inline-flex items-center gap-2 rounded-xl border border-slate-200 px-3.5 py-2 text-sm font-semibold text-slate-600 transition hover:border-rose-300 hover:bg-rose-50 hover:text-rose-700 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-rose-500/15 dark:hover:text-rose-300"
+                >
+                  <Trash2 size={15} />
+                  {t.history.clear}
+                </button>
+              )}
+            </div>
 
-                      <div className="mt-3 flex items-start gap-2">
-                        <span className="mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full bg-emerald-600" />
-                        <p className="break-words text-sm font-semibold leading-5">
-                          {journey.origin?.name ?? "Origin"}
-                        </p>
-                      </div>
+            <div className="p-5 sm:p-6">
+              {journeyHistory.length === 0 ? (
+                <div className="rounded-2xl border border-dashed border-slate-200 px-5 py-10 text-center dark:border-slate-700">
+                  <BookmarkCheck size={25} className="mx-auto text-slate-400" />
+                  <h4 className="mt-3 font-bold text-slate-800 dark:text-slate-200">
+                    {t.history.emptyTitle}
+                  </h4>
+                  <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-slate-500 dark:text-slate-400">
+                    {t.history.emptyBody}
+                  </p>
+                </div>
+              ) : (
+                <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+                  {journeyHistory.map((journey) => {
+                    const bus = fareRates.find(
+                      (item) => item.id === journey.selectedCategory
+                    );
 
-                      <div className="ml-1 mt-1.5 border-l border-dashed border-slate-300 pl-4">
-                        <ArrowRight size={14} className="text-slate-400" />
-                      </div>
-
-                      <div className="mt-1 flex items-start gap-2">
-                        <span className="mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full bg-blue-600" />
-                        <p className="break-words text-sm font-semibold leading-5">
-                          {journey.destination?.name ?? "Destination"}
-                        </p>
-                      </div>
-
-                      <div className="mt-4 grid grid-cols-2 gap-3 border-t border-slate-100 pt-4">
-                        <div>
-                          <p className="text-xs text-slate-500">Distance</p>
-                          <p className="mt-1 text-sm font-bold">
-                            {Number(journey.distanceKm).toFixed(2)} km
-                          </p>
-                        </div>
-                        <div>
-                          <p className="text-xs text-slate-500">Fare estimate</p>
-                          <p className="mt-1 text-sm font-bold text-emerald-700">
-                            {formatTaka(journey.fare)}
-                          </p>
-                        </div>
-                      </div>
-
-                      <p className="mt-2 text-xs text-slate-500">
-                        Category: {bus?.shortName ?? "Bus"}
-                      </p>
-
-                      <button
-                        type="button"
-                        onClick={() => restoreJourney(journey)}
-                        className="mt-4 flex w-full items-center justify-center gap-2 rounded-xl bg-slate-950 px-4 py-3 text-sm font-semibold text-white transition hover:bg-emerald-700 focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:ring-offset-2"
+                    return (
+                      <article
+                        key={journey.id}
+                        className="rounded-2xl border border-slate-200 bg-white p-4 transition hover:border-emerald-300 hover:shadow-sm dark:border-slate-700 dark:bg-slate-800/70"
                       >
-                        Use journey
-                        <ArrowUpRight size={16} />
-                      </button>
-                    </article>
-                  );
-                })}
+                        <p className="text-xs text-slate-400">
+                          {formatDate(journey.savedAt)}
+                        </p>
+
+                        <div className="mt-3 flex items-start gap-2">
+                          <span className="mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full bg-emerald-600" />
+                          <p className="break-words text-sm font-semibold leading-5 text-slate-900 dark:text-white">
+                            {journey.origin?.name}
+                          </p>
+                        </div>
+
+                        <div className="ml-1 mt-1.5 border-l border-dashed border-slate-300 pl-4 dark:border-slate-600">
+                          <ArrowRight size={14} className="text-slate-400" />
+                        </div>
+
+                        <div className="mt-1 flex items-start gap-2">
+                          <span className="mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full bg-blue-600" />
+                          <p className="break-words text-sm font-semibold leading-5 text-slate-900 dark:text-white">
+                            {journey.destination?.name}
+                          </p>
+                        </div>
+
+                        <div className="mt-4 grid grid-cols-2 gap-3 border-t border-slate-100 pt-4 dark:border-slate-700">
+                          <div>
+                            <p className="text-xs text-slate-500 dark:text-slate-400">
+                              {t.history.distance}
+                            </p>
+                            <p className="mt-1 text-sm font-bold text-slate-900 dark:text-white">
+                              {Number(journey.distanceKm).toFixed(2)} km
+                            </p>
+                          </div>
+                          <div>
+                            <p className="text-xs text-slate-500 dark:text-slate-400">
+                              {t.history.estimate}
+                            </p>
+                            <p className="mt-1 text-sm font-bold text-emerald-700 dark:text-emerald-400">
+                              {formatTaka(journey.fare, 2)}
+                            </p>
+                          </div>
+                        </div>
+
+                        <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">
+                          {t.history.category}: {bus?.shortName ?? "Bus"}
+                        </p>
+
+                        <button
+                          type="button"
+                          onClick={() => restoreJourney(journey)}
+                          className="mt-4 flex w-full items-center justify-center gap-2 rounded-xl bg-slate-900 px-4 py-2.5 text-sm font-bold text-white transition hover:bg-emerald-700 dark:bg-emerald-600 dark:hover:bg-emerald-500"
+                        >
+                          {t.history.restore}
+                          <ArrowUpRight size={16} />
+                        </button>
+                      </article>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          </section>
+        </div>
+
+        {/* About Us Section */}
+        <section
+          id="about"
+          className="mt-12 scroll-mt-24 rounded-3xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8 dark:border-slate-800 dark:bg-slate-900"
+        >
+          <h2 className="text-2xl font-bold text-slate-900 dark:text-white">
+            {t.about.title}
+          </h2>
+          <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-600 dark:text-slate-300">
+            {t.about.subtitle}
+          </p>
+
+          <div className="mt-6 grid gap-4 md:grid-cols-3">
+            {[Calculator, ShieldCheck, MapPinned].map((Icon, idx) => (
+              <div
+                key={t.about.cards[idx].title}
+                className="rounded-2xl border border-slate-200 bg-slate-50 p-5 dark:border-slate-700 dark:bg-slate-800/70"
+              >
+                <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-400">
+                  <Icon size={20} />
+                </div>
+                <h3 className="mt-4 font-bold text-slate-900 dark:text-white">
+                  {t.about.cards[idx].title}
+                </h3>
+                <p className="mt-2 text-sm leading-6 text-slate-600 dark:text-slate-300">
+                  {t.about.cards[idx].body}
+                </p>
               </div>
-            )}
+            ))}
           </div>
         </section>
 
-        <footer className="mt-8 border-t border-slate-200 py-5">
-          <p className="text-center text-xs leading-6 text-slate-500">
-            Bus Fare BD · A route and fare estimation project for Bangladesh
-          </p>
-        </footer>
-      </div>
-    </main>
+        {/* Contact Section */}
+        <section
+          id="contact"
+          className="mt-8 scroll-mt-24 rounded-3xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8 dark:border-slate-800 dark:bg-slate-900"
+        >
+          <div className="flex items-start gap-3">
+            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-amber-50 text-amber-700 dark:bg-amber-500/15 dark:text-amber-400">
+              <Mail size={21} />
+            </div>
+            <div>
+              <h2 className="text-2xl font-bold text-slate-900 dark:text-white">
+                {t.contact.title}
+              </h2>
+              <p className="mt-1 max-w-2xl text-sm leading-6 text-slate-600 dark:text-slate-300">
+                {t.contact.subtitle}
+              </p>
+            </div>
+          </div>
+
+          <div className="mt-6 grid gap-4 md:grid-cols-2">
+            <div className="rounded-2xl border border-slate-200 bg-slate-50 p-5 dark:border-slate-700 dark:bg-slate-800/70">
+              <div className="flex items-center gap-2 font-bold text-slate-900 dark:text-white">
+                <Info size={18} className="text-blue-600 dark:text-blue-400" />
+                {t.contact.noteTitle}
+              </div>
+              <p className="mt-2 text-sm leading-6 text-slate-600 dark:text-slate-300">
+                {t.contact.noteBody}
+              </p>
+            </div>
+
+            <div className="rounded-2xl border border-amber-200 bg-amber-50 p-5 dark:border-amber-500/30 dark:bg-amber-500/10">
+              <div className="flex items-center gap-2 font-bold text-amber-900 dark:text-amber-300">
+                <ShieldCheck size={18} />
+                {t.contact.disclaimerTitle}
+              </div>
+              <p className="mt-2 text-sm leading-6 text-amber-800 dark:text-amber-200/90">
+                {t.contact.disclaimerBody}
+              </p>
+            </div>
+          </div>
+        </section>
+      </main>
+
+      <Footer />
+
+      <Toast
+        message={toast?.message}
+        type={toast?.type}
+        onClose={() => setToast(null)}
+      />
+    </div>
   );
 }

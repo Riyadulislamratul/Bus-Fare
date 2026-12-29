@@ -18,51 +18,18 @@ import {
   getStopOptions,
   normalizeStopName,
 } from "../data/busRoutes";
-
-import {
-  calculateBusFare,
-  formatTaka,
-} from "../data/fareRates";
-
-import {
-  calculateRouteSegmentDistance,
-} from "../utils/routeDistance";
-
-const STATUS_LABELS = {
-  verified: "Verified route",
-  unverified: "Needs verification",
-  needs_review: "Needs review",
-};
+import { calculateBusFare, formatTaka } from "../data/fareRates";
+import { calculateRouteSegmentDistance } from "../utils/routeDistance";
+import { useLanguage } from "../i18n/LanguageContext";
+import { RouteCardSkeleton } from "./Skeleton";
 
 function formatDuration(minutes) {
-  if (!Number.isFinite(minutes) || minutes < 0) {
-    return "Unavailable";
-  }
-
+  if (!Number.isFinite(minutes) || minutes < 0) return "—";
   const totalMinutes = Math.round(minutes);
   const hours = Math.floor(totalMinutes / 60);
   const remainingMinutes = totalMinutes % 60;
-
   if (hours === 0) return `${remainingMinutes} min`;
-
-  return remainingMinutes
-    ? `${hours} hr ${remainingMinutes} min`
-    : `${hours} hr`;
-}
-
-function ResultMetric({ icon: Icon, label, value, note }) {
-  return (
-    <div className="rounded-xl border border-slate-100 bg-slate-50 p-4">
-      <Icon size={20} className="mb-3 text-emerald-600" />
-      <p className="text-xs text-slate-500">{label}</p>
-      <p className="mt-1 break-words text-xl font-bold text-slate-900">
-        {value}
-      </p>
-      {note && (
-        <p className="mt-1 text-xs leading-5 text-slate-500">{note}</p>
-      )}
-    </div>
-  );
+  return remainingMinutes ? `${hours} hr ${remainingMinutes} min` : `${hours} hr`;
 }
 
 function StopAutocomplete({
@@ -93,7 +60,10 @@ function StopAutocomplete({
 
   return (
     <div className="relative">
-      <label htmlFor={id} className="mb-2 flex items-center gap-2 text-sm font-semibold text-slate-700">
+      <label
+        htmlFor={id}
+        className="mb-2 flex items-center gap-2 text-sm font-semibold text-slate-700 dark:text-slate-200"
+      >
         <MapPin size={16} className={iconColor} />
         {label}
       </label>
@@ -110,14 +80,14 @@ function StopAutocomplete({
           onChange(event.target.value);
           setOpen(true);
         }}
-        className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-3 text-sm outline-none transition focus:border-emerald-500 focus:ring-4 focus:ring-emerald-100"
+        className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-3 text-sm text-slate-900 placeholder:text-slate-400 outline-none transition focus:border-emerald-500 focus:ring-4 focus:ring-emerald-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:placeholder:text-slate-500 dark:focus:ring-emerald-500/20"
       />
 
       {open && filtered.length > 0 && (
         <ul
           role="listbox"
           aria-label={`${label} suggestions`}
-          className="absolute z-30 mt-1 max-h-60 w-full overflow-y-auto rounded-xl border border-slate-200 bg-white py-1 shadow-lg"
+          className="absolute z-30 mt-1 max-h-60 w-full overflow-y-auto rounded-xl border border-slate-200 bg-white py-1 shadow-xl dark:border-slate-700 dark:bg-slate-800"
         >
           {filtered.map((opt) => (
             <li key={opt.name}>
@@ -128,11 +98,15 @@ function StopAutocomplete({
                   onChange(opt.name);
                   setOpen(false);
                 }}
-                className="flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-sm transition hover:bg-emerald-50"
+                className="flex w-full items-center justify-between gap-2 px-3.5 py-2.5 text-left text-sm transition hover:bg-emerald-50 dark:hover:bg-slate-700"
               >
-                <span className="font-medium text-slate-800">{opt.name}</span>
+                <span className="font-medium text-slate-800 dark:text-slate-100">
+                  {opt.name}
+                </span>
                 {opt.bengaliName && (
-                  <span className="text-xs text-slate-500">{opt.bengaliName}</span>
+                  <span className="text-xs text-slate-500 dark:text-slate-400">
+                    {opt.bengaliName}
+                  </span>
                 )}
               </button>
             </li>
@@ -144,6 +118,7 @@ function StopAutocomplete({
 }
 
 export default function BusRouteFinder() {
+  const { t } = useLanguage();
   const stopOptions = useMemo(() => getStopOptions(), []);
 
   const [originInput, setOriginInput] = useState("");
@@ -164,7 +139,6 @@ export default function BusRouteFinder() {
     return findDirectBuses(searchOrigin, searchDestination);
   }, [searchOrigin, searchDestination, searched]);
 
-  // Calculate road distance along ONLY the selected segment's stops.
   useEffect(() => {
     if (!searched || results.length === 0) {
       return undefined;
@@ -204,9 +178,7 @@ export default function BusRouteFinder() {
           if (error.name === "AbortError") return;
 
           distances[busRoute.id] = {
-            error:
-              error.message ||
-              "Could not calculate this bus route's road distance.",
+            error: error.message || t.localBus.distanceFailed,
           };
 
           setRouteDistances({ ...distances });
@@ -215,9 +187,7 @@ export default function BusRouteFinder() {
       }
 
       if (!controller.signal.aborted && errors.length > 0) {
-        setDistanceError(
-          "Some route distances could not be calculated. Check the affected cards below or confirm the stop locations."
-        );
+        setDistanceError(t.localBus.distanceFailed);
       }
 
       if (!controller.signal.aborted) {
@@ -228,7 +198,7 @@ export default function BusRouteFinder() {
     calculateDistances();
 
     return () => controller.abort();
-  }, [searched, searchOrigin, searchDestination, results]);
+  }, [searched, searchOrigin, searchDestination, results, t.localBus.distanceFailed]);
 
   function handleSearch(event) {
     event.preventDefault();
@@ -238,17 +208,13 @@ export default function BusRouteFinder() {
     const matchedDestination = findMatchingStopName(destinationInput);
 
     if (!matchedOrigin || !matchedDestination) {
-      setValidationError(
-        "Please choose recognized stops from the suggestions (English names, aliases, or Bengali names)."
-      );
+      setValidationError(t.localBus.validationError);
       setSearched(false);
       return;
     }
 
     if (matchedOrigin === matchedDestination) {
-      setValidationError(
-        "Starting stop and destination must be two different stops."
-      );
+      setValidationError(t.localBus.sameStopError);
       setSearched(false);
       return;
     }
@@ -277,35 +243,40 @@ export default function BusRouteFinder() {
     setDistanceError("");
   }
 
+  const statusLabels = {
+    verified: t.localBus.statusVerified,
+    unverified: t.localBus.statusUnverified,
+    needs_review: t.localBus.statusNeedsReview,
+  };
+
   return (
-    <section className="mb-6 rounded-3xl border border-slate-200 bg-white p-5 shadow-sm sm:p-7">
+    <section
+      id="local-bus"
+      className="mb-8 rounded-3xl border border-slate-200 bg-white p-5 shadow-sm sm:p-7 dark:border-slate-800 dark:bg-slate-900"
+    >
       {/* Header */}
       <div className="mb-6 flex items-start gap-3">
-        <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-emerald-50 text-emerald-700">
+        <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-400">
           <Bus size={23} />
         </div>
-
         <div>
-          <h2 className="text-xl font-bold text-slate-900">
-            Dhaka ↔ Gazipur local bus finder
+          <h2 className="text-xl font-bold text-slate-900 sm:text-2xl dark:text-white">
+            {t.localBus.title}
           </h2>
-
-          <p className="mt-1 text-sm leading-6 text-slate-500">
-            Search English, alias, or Bengali stop names to find direct local
-            buses, segment road distances, normal/student fares, and rounded-up
-            amounts.
+          <p className="mt-1 text-sm leading-6 text-slate-500 dark:text-slate-400">
+            {t.localBus.subtitle}
           </p>
         </div>
       </div>
 
-      {/* Stop selection */}
+      {/* Stop selection form */}
       <form onSubmit={handleSearch} className="space-y-4">
         <div className="grid gap-3 md:grid-cols-[1fr_auto_1fr] md:items-end">
           <StopAutocomplete
             id="bus-origin-input"
-            label="Boarding stop"
-            iconColor="text-emerald-600"
-            placeholder="e.g. Motijheel, মতিঝিল, Mirpur 1"
+            label={t.localBus.boardingLabel}
+            iconColor="text-emerald-600 dark:text-emerald-400"
+            placeholder={t.localBus.boardingPlaceholder}
             value={originInput}
             options={stopOptions}
             onChange={(val) => changeStop(setOriginInput, val)}
@@ -314,35 +285,39 @@ export default function BusRouteFinder() {
           <button
             type="button"
             onClick={swapStops}
-            aria-label="Swap boarding stop and destination"
-            title="Swap stops"
-            className="flex h-11 w-11 items-center justify-center justify-self-center rounded-xl border border-slate-200 text-slate-600 transition hover:bg-slate-100"
+            aria-label={t.localBus.swapAria}
+            title={t.localBus.swapAria}
+            className="flex h-11 w-11 items-center justify-center justify-self-center rounded-xl border border-slate-200 bg-white text-slate-600 transition hover:border-emerald-400 hover:bg-emerald-50 hover:text-emerald-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:border-emerald-500 dark:hover:bg-slate-700"
           >
             <ArrowDownUp size={18} />
           </button>
 
           <StopAutocomplete
             id="bus-destination-input"
-            label="Destination stop"
-            iconColor="text-rose-500"
-            placeholder="e.g. Gazipur Chourasta, চৌরাস্তা"
+            label={t.localBus.destLabel}
+            iconColor="text-rose-500 dark:text-rose-400"
+            placeholder={t.localBus.destPlaceholder}
             value={destinationInput}
             options={stopOptions}
             onChange={(val) => changeStop(setDestinationInput, val)}
           />
         </div>
 
-        {/* Student fare option */}
-        <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4">
+        {/* Student fare toggle */}
+        <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4 dark:border-slate-700 dark:bg-slate-800/70">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-2">
-              <GraduationCap size={19} className="text-emerald-700" />
-              <span className="text-sm font-semibold text-slate-800">
-                Are you a student?
+              <GraduationCap size={19} className="text-emerald-700 dark:text-emerald-400" />
+              <span className="text-sm font-semibold text-slate-800 dark:text-slate-100">
+                {t.localBus.studentQuestion}
               </span>
             </div>
 
-            <div className="inline-flex rounded-xl border border-slate-200 bg-white p-1" role="radiogroup" aria-label="Are you a student?">
+            <div
+              className="inline-flex rounded-xl border border-slate-200 bg-white p-1 dark:border-slate-700 dark:bg-slate-900"
+              role="radiogroup"
+              aria-label={t.localBus.studentQuestion}
+            >
               <button
                 type="button"
                 role="radio"
@@ -350,11 +325,11 @@ export default function BusRouteFinder() {
                 onClick={() => setIsStudent(false)}
                 className={`rounded-lg px-4 py-1.5 text-sm font-semibold transition ${
                   !isStudent
-                    ? "bg-slate-900 text-white"
-                    : "text-slate-600 hover:bg-slate-100"
+                    ? "bg-slate-900 text-white dark:bg-slate-700"
+                    : "text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"
                 }`}
               >
-                No
+                {t.localBus.no}
               </button>
               <button
                 type="button"
@@ -364,24 +339,24 @@ export default function BusRouteFinder() {
                 className={`rounded-lg px-4 py-1.5 text-sm font-semibold transition ${
                   isStudent
                     ? "bg-emerald-600 text-white"
-                    : "text-slate-600 hover:bg-slate-100"
+                    : "text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"
                 }`}
               >
-                Yes
+                {t.localBus.yes}
               </button>
             </div>
           </div>
 
-          <p className="mt-2 text-xs leading-5 text-slate-500">
-            Applies half fare to local bus estimates only (never intercity
-            tickets). Student concession eligibility and applicable rules must
-            be verified with the operator and relevant authority; this is not a
-            confirmed legal entitlement.
+          <p className="mt-2 text-xs leading-5 text-slate-500 dark:text-slate-400">
+            {t.localBus.studentNote}
           </p>
         </div>
 
         {validationError && (
-          <div role="alert" className="flex items-start gap-2 rounded-xl bg-rose-50 p-3 text-sm text-rose-800">
+          <div
+            role="alert"
+            className="flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800 dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-300"
+          >
             <CircleAlert size={18} className="mt-0.5 shrink-0" />
             <p>{validationError}</p>
           </div>
@@ -390,58 +365,58 @@ export default function BusRouteFinder() {
         <button
           type="submit"
           disabled={loadingRoutes}
-          className="flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 px-5 py-3 font-semibold text-white transition hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-50"
+          className="flex w-full items-center justify-center gap-2 rounded-xl bg-slate-900 px-5 py-3.5 text-sm font-bold text-white transition hover:bg-emerald-700 disabled:opacity-50 dark:bg-emerald-600 dark:hover:bg-emerald-500"
         >
           <Search size={18} />
-          Find buses and fares
+          {t.localBus.searchButton}
         </button>
       </form>
 
-      {/* Data disclaimer */}
-      <div className="mt-5 flex items-start gap-2 rounded-xl bg-amber-50 p-3 text-sm leading-5 text-amber-900">
-        <CircleAlert size={18} className="mt-0.5 shrink-0" />
-        <p>
-          Route listings and geocoded stop coordinates are estimates under
-          ongoing verification. Verify the exact boarding point, route, and fare
-          with the operator before travelling.
-        </p>
+      {/* Disclaimer */}
+      <div className="mt-5 flex items-start gap-2 rounded-xl border border-amber-200/80 bg-amber-50 p-3 text-xs leading-5 text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200">
+        <CircleAlert size={16} className="mt-0.5 shrink-0" />
+        <p>{t.localBus.disclaimer}</p>
       </div>
 
-      {/* Search results */}
+      {/* Results */}
       {searched && (
         <div className="mt-7">
           <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-            <h3 className="font-bold text-slate-900">Search results</h3>
-            <span className="text-sm text-slate-500">
-              {results.length} matching route
-              {results.length === 1 ? "" : "s"}
+            <h3 className="font-bold text-slate-900 dark:text-white">
+              {t.localBus.resultsTitle}
+            </h3>
+            <span className="text-sm text-slate-500 dark:text-slate-400">
+              {results.length} {t.localBus.matchingRoutes}
             </span>
           </div>
 
-          {loadingRoutes && (
-            <div role="status" className="mb-5 flex items-center gap-3 rounded-2xl bg-emerald-50 p-4 text-sm text-emerald-800">
-              <div className="h-5 w-5 animate-spin rounded-full border-2 border-emerald-600 border-t-transparent" />
-              Calculating segment distance along each matching route...
+          {loadingRoutes && results.length > 0 && (
+            <div className="mb-4 space-y-3">
+              <p className="text-xs font-semibold text-emerald-700 dark:text-emerald-400">
+                {t.localBus.loadingDistances}
+              </p>
+              <RouteCardSkeleton />
             </div>
           )}
 
           {distanceError && (
-            <div role="alert" className="mb-5 flex items-start gap-2 rounded-xl bg-rose-50 p-4 text-sm text-rose-800">
+            <div
+              role="alert"
+              className="mb-4 flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800 dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-300"
+            >
               <CircleAlert size={18} className="mt-0.5 shrink-0" />
               <p>{distanceError}</p>
             </div>
           )}
 
           {results.length === 0 ? (
-            <div className="rounded-2xl border border-dashed border-slate-300 px-5 py-8 text-center">
+            <div className="rounded-2xl border border-dashed border-slate-300 px-5 py-10 text-center dark:border-slate-700">
               <Bus className="mx-auto mb-3 text-slate-400" size={30} />
-              <p className="font-semibold text-slate-800">
-                No matching direct bus in the current dataset
+              <p className="font-semibold text-slate-800 dark:text-slate-200">
+                {t.localBus.emptyTitle}
               </p>
-              <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-slate-500">
-                Both stops must appear on the same route in the supported
-                direction. Some operators still require verification or return
-                service confirmation.
+              <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-slate-500 dark:text-slate-400">
+                {t.localBus.emptyBody}
               </p>
             </div>
           ) : (
@@ -460,177 +435,156 @@ export default function BusRouteFinder() {
                 return (
                   <article
                     key={busRoute.id}
-                    className="rounded-2xl border border-slate-200 p-4 sm:p-5"
+                    className="rounded-2xl border border-slate-200 bg-white p-4 transition hover:border-emerald-300 hover:shadow-sm sm:p-5 dark:border-slate-700 dark:bg-slate-800/70"
                   >
-                    {/* Operator details */}
                     <div className="flex flex-wrap items-start justify-between gap-3">
                       <div>
-                        <h4 className="font-bold text-slate-900">
+                        <h4 className="font-bold text-slate-900 dark:text-white">
                           {busRoute.operator}
                         </h4>
-                        <p className="mt-1 text-sm text-slate-600">
+                        <p className="mt-0.5 text-sm text-slate-600 dark:text-slate-300">
                           {busRoute.routeName}
                         </p>
-                        <p className="mt-1 text-xs font-medium text-emerald-700">
-                          Direction: {busRoute.matchedDirectionLabel} (
+                        <p className="mt-1 text-xs font-medium text-emerald-700 dark:text-emerald-400">
+                          {t.localBus.direction}: {busRoute.matchedDirectionLabel} (
                           {busRoute.matchedDirection === "reverse"
-                            ? "reverse"
-                            : "forward"}
+                            ? t.localBus.reverse
+                            : t.localBus.forward}
                           )
                         </p>
                       </div>
 
-                      <span className="rounded-full bg-amber-50 px-3 py-1 text-xs font-semibold text-amber-800">
-                        {STATUS_LABELS[busRoute.verificationStatus] ??
-                          "Needs review"}
+                      <span className="rounded-full bg-amber-50 px-3 py-1 text-xs font-semibold text-amber-800 dark:bg-amber-500/15 dark:text-amber-300">
+                        {statusLabels[busRoute.verificationStatus] ??
+                          t.localBus.statusNeedsReview}
                       </span>
                     </div>
 
-                    {/* Boarding and drop-off */}
                     <div className="my-5 grid grid-cols-[1fr_auto_1fr] items-center gap-3">
                       <div>
-                        <p className="text-xs text-slate-500">Board at</p>
-                        <p className="mt-1 font-semibold text-slate-900">
+                        <p className="text-xs text-slate-500 dark:text-slate-400">
+                          {t.localBus.boardAt}
+                        </p>
+                        <p className="mt-1 font-semibold text-slate-900 dark:text-white">
                           {busRoute.boardingStop}
                         </p>
                       </div>
-
-                      <ArrowRight className="text-emerald-600" size={20} />
-
+                      <ArrowRight className="text-emerald-600 dark:text-emerald-400" size={20} />
                       <div className="text-right">
-                        <p className="text-xs text-slate-500">Get off at</p>
-                        <p className="mt-1 font-semibold text-slate-900">
+                        <p className="text-xs text-slate-500 dark:text-slate-400">
+                          {t.localBus.getOffAt}
+                        </p>
+                        <p className="mt-1 font-semibold text-slate-900 dark:text-white">
                           {busRoute.dropoffStop}
                         </p>
                       </div>
                     </div>
 
-                    {/* Distance and time */}
                     <div className="grid gap-3 sm:grid-cols-2">
-                      <ResultMetric
-                        icon={Route}
-                        label="Estimated road distance (segment)"
-                        value={
-                          distance?.error
-                            ? "Unavailable"
+                      <div className="rounded-xl border border-slate-100 bg-slate-50 p-4 dark:border-slate-700 dark:bg-slate-900/70">
+                        <Route size={19} className="mb-2 text-emerald-600 dark:text-emerald-400" />
+                        <p className="text-xs text-slate-500 dark:text-slate-400">
+                          {t.localBus.segmentDistance}
+                        </p>
+                        <p className="mt-1 text-xl font-bold text-slate-900 dark:text-white">
+                          {distance?.error
+                            ? "—"
                             : distance
                               ? `${distance.distanceKm.toFixed(2)} km`
-                              : "Calculating..."
-                        }
-                        note={
-                          distance?.waypointCount
-                            ? `Estimate across ${distance.waypointCount} selected stops (geocoded)`
-                            : "Only calculates the selected boarding-to-destination segment"
-                        }
-                      />
+                              : "..."}
+                        </p>
+                        <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+                          {t.localBus.segmentNote}
+                        </p>
+                      </div>
 
-                      <ResultMetric
-                        icon={Clock}
-                        label="Estimated driving time"
-                        value={
-                          distance?.error
-                            ? "Unavailable"
+                      <div className="rounded-xl border border-slate-100 bg-slate-50 p-4 dark:border-slate-700 dark:bg-slate-900/70">
+                        <Clock size={19} className="mb-2 text-blue-600 dark:text-blue-400" />
+                        <p className="text-xs text-slate-500 dark:text-slate-400">
+                          {t.localBus.drivingTime}
+                        </p>
+                        <p className="mt-1 text-xl font-bold text-slate-900 dark:text-white">
+                          {distance?.error
+                            ? "—"
                             : distance
                               ? formatDuration(distance.durationMinutes)
-                              : "Calculating..."
-                        }
-                        note="OSRM road estimate, not a bus timetable"
-                      />
+                              : "..."}
+                        </p>
+                        <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+                          {t.localBus.drivingNote}
+                        </p>
+                      </div>
                     </div>
 
-                    {/* Fare breakdown */}
-                    <div className="mt-3 rounded-xl bg-emerald-50 p-4">
+                    <div className="mt-3 rounded-xl bg-emerald-50 p-4 dark:bg-emerald-500/10">
                       <div className="flex items-start gap-3">
-                        <Wallet
-                          size={21}
-                          className="mt-0.5 shrink-0 text-emerald-700"
-                        />
-
+                        <Wallet size={20} className="mt-0.5 shrink-0 text-emerald-700 dark:text-emerald-400" />
                         <div className="min-w-0 flex-1">
                           <div className="flex flex-wrap items-center justify-between gap-2">
-                            <p className="text-sm font-semibold text-emerald-900">
+                            <p className="text-sm font-semibold text-emerald-900 dark:text-emerald-300">
                               {fareInfo?.studentApplied
-                                ? "Student fare (50% of normal fare)"
-                                : "Normal fare estimate"}
+                                ? t.localBus.studentFareLabel
+                                : t.localBus.normalFareLabel}
                             </p>
-
                             {fareInfo && (
-                              <span className="rounded-full bg-white px-2.5 py-0.5 text-xs font-medium text-emerald-800">
-                                {fareInfo.rateLabel} · ৳
-                                {fareInfo.ratePerKm.toFixed(2)}/km
+                              <span className="rounded-full bg-white px-2.5 py-0.5 text-xs font-medium text-emerald-800 dark:bg-slate-800 dark:text-emerald-300">
+                                ৳{fareInfo.ratePerKm.toFixed(2)}/km
                               </span>
                             )}
                           </div>
 
                           {!fareInfo ? (
-                            <p className="mt-2 text-sm text-emerald-800">
+                            <p className="mt-2 text-sm text-emerald-800 dark:text-emerald-200">
                               {distance?.error
-                                ? "Distance calculation failed. No fare estimate is shown."
-                                : "Waiting for segment distance..."}
+                                ? t.localBus.distanceFailed
+                                : t.localBus.waitingDistance}
                             </p>
                           ) : (
-                            <>
-                              <div className="mt-3 grid gap-3 sm:grid-cols-3">
-                                <div className="rounded-xl bg-white p-3">
-                                  <p className="text-xs text-slate-500">
-                                    Actual calculated fare
-                                  </p>
-                                  <p className="mt-1 text-xl font-extrabold text-slate-900">
-                                    {formatTaka(fareInfo.actualFare, 2)}
-                                  </p>
-                                </div>
-
-                                <div className="rounded-xl bg-white p-3">
-                                  <p className="text-xs text-slate-500">
-                                    Round up to ৳5
-                                  </p>
-                                  <p className="mt-1 text-xl font-extrabold text-emerald-700">
-                                    {formatTaka(fareInfo.roundedTo5, 0)}
-                                  </p>
-                                </div>
-
-                                <div className="rounded-xl bg-white p-3">
-                                  <p className="text-xs text-slate-500">
-                                    Round up to ৳10
-                                  </p>
-                                  <p className="mt-1 text-xl font-extrabold text-emerald-700">
-                                    {formatTaka(fareInfo.roundedTo10, 0)}
-                                  </p>
-                                </div>
+                            <div className="mt-3 grid gap-3 sm:grid-cols-3">
+                              <div className="rounded-xl bg-white p-3 dark:bg-slate-900">
+                                <p className="text-xs text-slate-500 dark:text-slate-400">
+                                  {t.localBus.actualFare}
+                                </p>
+                                <p className="mt-1 text-xl font-extrabold text-slate-900 dark:text-white">
+                                  {formatTaka(fareInfo.actualFare, 2)}
+                                </p>
                               </div>
-
-                              <p className="mt-2 text-xs leading-5 text-emerald-800">
-                                {fareInfo.isLocal && isStudent
-                                  ? `Normal fare ${formatTaka(fareInfo.normalFare, 2)} × 0.5 = ${formatTaka(fareInfo.actualFare, 2)}, then rounded upward (ceiling) to ৳5 and ৳10.`
-                                  : `Minimum fare applied: ${formatTaka(fareInfo.minimumFare, 0)}. Ceiling rounding applied upward to ৳5 and ৳10.`}
-                                {!fareInfo.isLocal && isStudent
-                                  ? " Student discount is not applied to intercity routes."
-                                  : ""}
-                              </p>
-                            </>
+                              <div className="rounded-xl bg-white p-3 dark:bg-slate-900">
+                                <p className="text-xs text-slate-500 dark:text-slate-400">
+                                  {t.localBus.round5}
+                                </p>
+                                <p className="mt-1 text-xl font-extrabold text-emerald-700 dark:text-emerald-400">
+                                  {formatTaka(fareInfo.roundedTo5, 0)}
+                                </p>
+                              </div>
+                              <div className="rounded-xl bg-white p-3 dark:bg-slate-900">
+                                <p className="text-xs text-slate-500 dark:text-slate-400">
+                                  {t.localBus.round10}
+                                </p>
+                                <p className="mt-1 text-xl font-extrabold text-emerald-700 dark:text-emerald-400">
+                                  {formatTaka(fareInfo.roundedTo10, 0)}
+                                </p>
+                              </div>
+                            </div>
                           )}
                         </div>
                       </div>
                     </div>
 
-                    {/* Intermediate stops */}
-                    <details className="mt-4 rounded-xl bg-slate-50 p-3">
-                      <summary className="cursor-pointer text-sm font-semibold text-slate-700">
-                        Show {busRoute.stopsBetween.length} stops on this
-                        segment
+                    <details className="mt-4 rounded-xl bg-slate-50 p-3 dark:bg-slate-900/70">
+                      <summary className="text-sm font-semibold text-slate-700 dark:text-slate-200">
+                        {t.localBus.showStops} ({busRoute.stopsBetween.length}{" "}
+                        {t.localBus.stopsSuffix})
                       </summary>
-
-                      <ol className="mt-3 list-decimal space-y-1.5 pl-6 text-sm text-slate-600">
+                      <ol className="mt-3 list-decimal space-y-1.5 pl-6 text-sm text-slate-600 dark:text-slate-300">
                         {busRoute.stopsBetween.map((stop, index) => (
-                          <li key={`${busRoute.id}-${stop}-${index}`}>
-                            {stop}
-                          </li>
+                          <li key={`${busRoute.id}-${stop}-${index}`}>{stop}</li>
                         ))}
                       </ol>
                     </details>
 
                     {busRoute.notes && (
-                      <p className="mt-3 text-xs leading-5 text-slate-500">
+                      <p className="mt-3 text-xs leading-5 text-slate-500 dark:text-slate-400">
                         {busRoute.notes}
                       </p>
                     )}
@@ -640,9 +594,9 @@ export default function BusRouteFinder() {
                         href={busRoute.sourceUrl}
                         target="_blank"
                         rel="noreferrer"
-                        className="mt-3 inline-block text-sm font-semibold text-emerald-700 underline underline-offset-4"
+                        className="mt-3 inline-block text-sm font-semibold text-emerald-700 underline underline-offset-4 hover:text-emerald-600 dark:text-emerald-400"
                       >
-                        View route source
+                        {t.localBus.sourceLink}
                       </a>
                     )}
                   </article>
@@ -653,11 +607,8 @@ export default function BusRouteFinder() {
         </div>
       )}
 
-      <p className="mt-6 border-t border-slate-100 pt-4 text-xs leading-5 text-slate-400">
-        All fare calculations use the shared rate configuration in
-        src/data/fareRates.js. Stop coordinates are geocoded via OpenStreetMap
-        Nominatim and validated against Dhaka–Gazipur corridor bounds; they
-        remain estimates until officially verified.
+      <p className="mt-6 border-t border-slate-100 pt-4 text-xs leading-5 text-slate-400 dark:border-slate-800 dark:text-slate-500">
+        {t.localBus.footerNote}
       </p>
     </section>
   );

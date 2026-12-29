@@ -1,10 +1,12 @@
-
 import { useRef, useState } from "react";
 import { Search, MapPin, LoaderCircle } from "lucide-react";
+import { useLanguage } from "../i18n/LanguageContext";
+import { SearchListSkeleton } from "./Skeleton";
 
 let lastSearchTime = 0;
 
 export default function LocationSearch({ onSelectLocation }) {
+  const { t } = useLanguage();
   const [query, setQuery] = useState("");
   const [locationType, setLocationType] = useState("origin");
   const [results, setResults] = useState([]);
@@ -18,7 +20,7 @@ export default function LocationSearch({ onSelectLocation }) {
     const searchText = query.trim();
 
     if (!searchText) {
-      setError("Please enter a place name.");
+      setError(t.search.emptyError);
       return;
     }
 
@@ -33,10 +35,7 @@ export default function LocationSearch({ onSelectLocation }) {
 
       if (!places) {
         // Respect the public Nominatim service's 1 request/second limit.
-        const waitTime = Math.max(
-          0,
-          1100 - (Date.now() - lastSearchTime)
-        );
+        const waitTime = Math.max(0, 1100 - (Date.now() - lastSearchTime));
 
         if (waitTime > 0) {
           await new Promise((resolve) => setTimeout(resolve, waitTime));
@@ -56,9 +55,7 @@ export default function LocationSearch({ onSelectLocation }) {
         );
 
         if (!response.ok) {
-          throw new Error(
-            "Location search is temporarily unavailable. Please try again."
-          );
+          throw new Error(t.search.unavailable);
         }
 
         places = await response.json();
@@ -66,12 +63,12 @@ export default function LocationSearch({ onSelectLocation }) {
       }
 
       if (places.length === 0) {
-        setError("No matching places found. Try a more specific name.");
+        setError(t.search.noResults);
       } else {
         setResults(places);
       }
     } catch (err) {
-      setError(err.message || "Something went wrong. Please try again.");
+      setError(err.message || t.search.unavailable);
     } finally {
       setLoading(false);
     }
@@ -89,20 +86,22 @@ export default function LocationSearch({ onSelectLocation }) {
   }
 
   return (
-    <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+    <section className="rounded-2xl border border-slate-200 bg-slate-50/70 p-4 sm:p-5 dark:border-slate-700/80 dark:bg-slate-900/60">
       <div className="flex items-center gap-2">
-        <Search size={20} className="text-emerald-600" />
-        <h3 className="font-semibold">Search for a location</h3>
+        <Search size={19} className="text-emerald-600 dark:text-emerald-400" />
+        <h3 className="font-bold text-slate-900 dark:text-white">
+          {t.search.title}
+        </h3>
       </div>
 
-      <p className="mt-2 text-sm leading-6 text-slate-500">
-        Search a place in Bangladesh, then select the matching result.
+      <p className="mt-1.5 text-sm leading-6 text-slate-500 dark:text-slate-400">
+        {t.search.subtitle}
       </p>
 
-      <form onSubmit={handleSearch} className="mt-4 space-y-3">
+      <form onSubmit={handleSearch} className="mt-4 grid gap-3 md:grid-cols-[200px_1fr_auto] md:items-end">
         <label className="block">
-          <span className="mb-1.5 block text-sm font-medium text-slate-700">
-            Use this location as
+          <span className="mb-1.5 block text-xs font-semibold text-slate-700 dark:text-slate-300">
+            {t.search.useAs}
           </span>
 
           <select
@@ -112,55 +111,57 @@ export default function LocationSearch({ onSelectLocation }) {
               setResults([]);
               setError("");
             }}
-            className="w-full rounded-xl border border-slate-200 bg-white px-3 py-3 text-sm outline-none focus:border-emerald-500"
+            className="w-full rounded-xl border border-slate-200 bg-white px-3 py-3 text-sm text-slate-900 outline-none transition focus:border-emerald-500 focus:ring-4 focus:ring-emerald-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:focus:ring-emerald-500/20"
           >
-            <option value="origin">Starting point</option>
-            <option value="destination">Destination</option>
+            <option value="origin">{t.search.originOption}</option>
+            <option value="destination">{t.search.destOption}</option>
           </select>
         </label>
 
         <label className="block">
-          <span className="mb-1.5 block text-sm font-medium text-slate-700">
-            Place name
+          <span className="mb-1.5 block text-xs font-semibold text-slate-700 dark:text-slate-300">
+            {t.search.placeName}
           </span>
 
           <input
             value={query}
             onChange={(event) => setQuery(event.target.value)}
-            placeholder="e.g. Uttara, Dhaka"
-            className="w-full rounded-xl border border-slate-200 px-3 py-3 text-sm outline-none focus:border-emerald-500"
+            placeholder={t.search.placeholder}
+            className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-3 text-sm text-slate-900 placeholder:text-slate-400 outline-none transition focus:border-emerald-500 focus:ring-4 focus:ring-emerald-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:placeholder:text-slate-500 dark:focus:ring-emerald-500/20"
           />
         </label>
 
         <button
           type="submit"
           disabled={loading}
-          className="flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 py-3 font-medium text-white transition hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-60"
+          className="flex items-center justify-center gap-2 rounded-xl bg-slate-900 px-5 py-3 text-sm font-bold text-white transition hover:bg-emerald-700 disabled:opacity-60 dark:bg-emerald-600 dark:hover:bg-emerald-500"
         >
           {loading ? (
             <>
-              <LoaderCircle size={18} className="animate-spin" />
-              Searching...
+              <LoaderCircle size={17} className="animate-spin" />
+              {t.search.searching}
             </>
           ) : (
             <>
-              <Search size={18} />
-              Search locations
+              <Search size={17} />
+              {t.search.button}
             </>
           )}
         </button>
       </form>
 
       {error && (
-        <p role="alert" className="mt-3 text-sm text-red-600">
+        <p role="alert" className="mt-3 text-sm font-medium text-rose-600 dark:text-rose-400">
           {error}
         </p>
       )}
 
-      {results.length > 0 && (
+      {loading && <SearchListSkeleton />}
+
+      {!loading && results.length > 0 && (
         <div className="mt-4 space-y-2">
-          <p className="text-sm font-medium text-slate-700">
-            Choose a result
+          <p className="text-xs font-semibold text-slate-600 dark:text-slate-400">
+            {t.search.chooseResult}
           </p>
 
           {results.map((place) => (
@@ -168,13 +169,13 @@ export default function LocationSearch({ onSelectLocation }) {
               key={`${place.osm_type}-${place.osm_id}`}
               type="button"
               onClick={() => choosePlace(place)}
-              className="flex w-full items-start gap-3 rounded-xl border border-slate-200 p-3 text-left transition hover:border-emerald-300 hover:bg-emerald-50"
+              className="flex w-full items-start gap-3 rounded-xl border border-slate-200 bg-white p-3 text-left transition hover:border-emerald-400 hover:bg-emerald-50 dark:border-slate-700 dark:bg-slate-800 dark:hover:border-emerald-500 dark:hover:bg-slate-700/80"
             >
               <MapPin
                 size={18}
-                className="mt-0.5 shrink-0 text-emerald-600"
+                className="mt-0.5 shrink-0 text-emerald-600 dark:text-emerald-400"
               />
-              <span className="text-sm leading-5 text-slate-700">
+              <span className="text-sm leading-5 text-slate-700 dark:text-slate-200">
                 {place.display_name}
               </span>
             </button>
@@ -182,9 +183,8 @@ export default function LocationSearch({ onSelectLocation }) {
         </div>
       )}
 
-      <p className="mt-4 text-xs leading-5 text-slate-500">
-        Search powered by OpenStreetMap Nominatim. Results may not represent
-        official bus stops.
+      <p className="mt-4 text-xs leading-5 text-slate-500 dark:text-slate-400">
+        {t.search.attribution}
       </p>
     </section>
   );
