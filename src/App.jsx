@@ -29,6 +29,7 @@ import MapView from "./components/MapView";
 import LocationSearch from "./components/LocationSearch";
 import FareSummary from "./components/FareSummary";
 import BusRouteFinder from "./components/BusRouteFinder";
+import LocalBusDirectory from "./components/LocalBusDirectory";
 import LongDistanceFinder from "./components/LongDistanceFinder";
 
 import { fareRates, calculateFare, formatTaka } from "./data/fareRates";
@@ -347,6 +348,9 @@ export default function App() {
       <main className="mx-auto max-w-7xl px-4 py-10 sm:px-6 lg:px-8">
         {/* Local Bus Finder (Phase 1) */}
         <BusRouteFinder />
+
+        {/* Dhaka Local Bus Directory */}
+        <LocalBusDirectory />
 
         {/* Long-Distance Bus Search & Comparison (Phase 2 & 3) */}
         <LongDistanceFinder

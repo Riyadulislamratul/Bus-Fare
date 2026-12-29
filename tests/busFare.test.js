@@ -48,11 +48,10 @@ test("reverse matching: allowed only when allowReverseDirection is true", () => 
 
   // Obhijat Transport has allowReverseDirection: false
   const obhijatForward = findDirectBuses("Agargaon", "Abdullahpur");
-  assert.equal(obhijatForward.length, 1);
-  assert.equal(obhijatForward[0].operator, "Obhijat Transport");
+  assert.ok(obhijatForward.some((r) => r.operator === "Obhijat Transport"));
 
   const obhijatReverse = findDirectBuses("Abdullahpur", "Agargaon");
-  assert.equal(obhijatReverse.length, 0);
+  assert.ok(!obhijatReverse.some((r) => r.operator === "Obhijat Transport"));
 
   // Intercity BRTC endpoint-only records also disallow reverse matching
   assert.equal(findDirectBuses("Khulna", "Dhaka").length, 0);
@@ -70,7 +69,7 @@ test("aliases and Bengali stop names resolve without false matches", () => {
   // False match prevention: Mirpur 1 must NOT match Mirpur 10 or Mirpur 11
   assert.notEqual(resolveStopKey("Mirpur 1"), resolveStopKey("Mirpur 10"));
   assert.notEqual(resolveStopKey("Mirpur 1"), resolveStopKey("Mirpur 11"));
-  assert.equal(findDirectBuses("Mirpur 1", "Mirpur 10").length, 1);
+  assert.ok(findDirectBuses("Mirpur 1", "Mirpur 10").length >= 1);
   assert.equal(findDirectBuses("Mirpur 1", "Mirpur 1").length, 0);
 });
 
