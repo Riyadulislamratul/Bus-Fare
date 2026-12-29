@@ -1,8 +1,8 @@
-
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import {
   Bus,
   Check,
+  GraduationCap,
   TrendingUp,
   Info,
   MapPin,
@@ -10,17 +10,19 @@ import {
 import {
   fareRates,
   calculateFare,
+  calculateBusFare,
   formatTaka,
+  LONG_DISTANCE_CATEGORY,
+  LONG_DISTANCE_LIMIT_KM,
 } from "../data/fareRates";
-
-const LONG_DISTANCE_LIMIT_KM = 45;
-const LONG_DISTANCE_CATEGORY = "intercity";
 
 export default function FareSummary({
   distanceKm,
   selectedCategory,
   onCategoryChange,
 }) {
+  const [isStudent, setIsStudent] = useState(false);
+
   const canCalculate =
     Number.isFinite(distanceKm) && distanceKm > 0;
 
@@ -47,9 +49,13 @@ export default function FareSummary({
     (bus) => bus.id === effectiveCategory
   );
 
-  const selectedFare =
+  const fareBreakdown =
     canCalculate && selectedBus
-      ? calculateFare(distanceKm, selectedBus.currentRate)
+      ? calculateBusFare({
+          distanceKm,
+          serviceType: selectedBus.id,
+          isStudent,
+        })
       : null;
 
   const previousFare =
@@ -58,8 +64,8 @@ export default function FareSummary({
       : null;
 
   const difference =
-    selectedFare !== null && previousFare !== null
-      ? selectedFare - previousFare
+    fareBreakdown !== null && previousFare !== null
+      ? fareBreakdown.normalFare - previousFare
       : null;
 
   return (
@@ -108,61 +114,140 @@ export default function FareSummary({
                     Long-distance journey
                   </p>
                   <p className="mt-1 text-sm leading-5 text-amber-800">
-                    This journey is longer than 45 km. Only the
-                    Inter-District / Long-Distance Bus category is
-                    available under your project's rules.
+                    This journey is longer than {LONG_DISTANCE_LIMIT_KM} km.
+                    Only the Inter-District / Long-Distance Bus category is
+                    available. Student concession is not applied to intercity
+                    tickets.
                   </p>
                 </div>
               </div>
             )}
 
-            <div className="rounded-2xl bg-slate-950 p-5 text-white sm:flex sm:items-center sm:justify-between sm:gap-5">
-              <div>
-                <div className="flex items-center gap-2 text-emerald-300">
-                  <Check size={16} />
-                  <p className="text-sm font-semibold">
-                    {isLongDistance
-                      ? "Required bus category"
-                      : "Selected bus category"}
+            {/* Student option for local categories */}
+            {!isLongDistance && (
+              <div className="mb-5 rounded-2xl border border-slate-200 bg-slate-50 p-4">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex items-center gap-2">
+                    <GraduationCap size={19} className="text-emerald-700" />
+                    <span className="text-sm font-semibold text-slate-800">
+                      Are you a student?
+                    </span>
+                  </div>
+
+                  <div className="inline-flex rounded-xl border border-slate-200 bg-white p-1" role="radiogroup" aria-label="Are you a student?">
+                    <button
+                      type="button"
+                      role="radio"
+                      aria-checked={!isStudent}
+                      onClick={() => setIsStudent(false)}
+                      className={`rounded-lg px-4 py-1.5 text-sm font-semibold transition ${
+                        !isStudent
+                          ? "bg-slate-900 text-white"
+                          : "text-slate-600 hover:bg-slate-100"
+                      }`}
+                    >
+                      No
+                    </button>
+                    <button
+                      type="button"
+                      role="radio"
+                      aria-checked={isStudent}
+                      onClick={() => setIsStudent(true)}
+                      className={`rounded-lg px-4 py-1.5 text-sm font-semibold transition ${
+                        isStudent
+                          ? "bg-emerald-600 text-white"
+                          : "text-slate-600 hover:bg-slate-100"
+                      }`}
+                    >
+                      Yes
+                    </button>
+                  </div>
+                </div>
+
+                <p className="mt-2 text-xs leading-5 text-slate-500">
+                  Applies half fare only to local bus categories (City bus,
+                  Minibus, DTCA). Verify student concession eligibility and
+                  rules with the operator and relevant authority.
+                </p>
+              </div>
+            )}
+
+            <div className="rounded-2xl bg-slate-950 p-5 text-white">
+              <div className="sm:flex sm:items-center sm:justify-between sm:gap-5">
+                <div>
+                  <div className="flex items-center gap-2 text-emerald-300">
+                    <Check size={16} />
+                    <p className="text-sm font-semibold">
+                      {isLongDistance
+                        ? "Required bus category"
+                        : fareBreakdown?.studentApplied
+                          ? "Selected bus category (Student 50%)"
+                          : "Selected bus category"}
+                    </p>
+                  </div>
+
+                  <p className="mt-2 text-base font-bold">
+                    {selectedBus?.name ?? "Select a category"}
+                  </p>
+
+                  <p className="mt-1 text-xs leading-5 text-slate-400">
+                    Estimated fare using the shared rate configuration
                   </p>
                 </div>
 
-                <p className="mt-2 text-base font-bold">
-                  {selectedBus?.name ?? "Select a category"}
-                </p>
-
-                <p className="mt-1 text-xs leading-5 text-slate-400">
-                  Estimated fare using the configured rate
-                </p>
-              </div>
-
-              <div className="mt-4 sm:mt-0 sm:text-right">
-                <p className="text-3xl font-extrabold tracking-tight">
-                  {selectedFare !== null
-                    ? formatTaka(selectedFare)
-                    : "—"}
-                </p>
-
-                {difference !== null && (
-                  <p className="mt-1 text-xs text-emerald-300">
-                    +{formatTaka(difference)} vs previous-rate estimate
+                <div className="mt-4 sm:mt-0 sm:text-right">
+                  <p className="text-3xl font-extrabold tracking-tight">
+                    {fareBreakdown
+                      ? formatTaka(fareBreakdown.actualFare, 2)
+                      : "—"}
                   </p>
-                )}
+
+                  {difference !== null && (
+                    <p className="mt-1 text-xs text-emerald-300">
+                      Normal fare vs previous rate: {difference >= 0 ? "+" : ""}
+                      {formatTaka(difference, 2)}
+                    </p>
+                  )}
+                </div>
               </div>
+
+              {fareBreakdown && (
+                <div className="mt-4 grid gap-3 border-t border-slate-800 pt-4 sm:grid-cols-3">
+                  <div>
+                    <p className="text-xs text-slate-400">Actual fare</p>
+                    <p className="mt-1 text-lg font-bold">
+                      {formatTaka(fareBreakdown.actualFare, 2)}
+                    </p>
+                  </div>
+                  <div>
+                    <p className="text-xs text-slate-400">Round up to ৳5</p>
+                    <p className="mt-1 text-lg font-bold text-emerald-300">
+                      {formatTaka(fareBreakdown.roundedTo5, 0)}
+                    </p>
+                  </div>
+                  <div>
+                    <p className="text-xs text-slate-400">Round up to ৳10</p>
+                    <p className="mt-1 text-lg font-bold text-emerald-300">
+                      {formatTaka(fareBreakdown.roundedTo10, 0)}
+                    </p>
+                  </div>
+                </div>
+              )}
             </div>
 
             <div className="mt-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
               {availableRates.map((bus) => {
                 const isSelected = bus.id === effectiveCategory;
-                const currentFare = calculateFare(
+                const cardFare = calculateBusFare({
                   distanceKm,
-                  bus.currentRate
-                );
-                const oldFare = calculateFare(
-                  distanceKm,
-                  bus.previousRate
-                );
-                const fareDifference = currentFare - oldFare;
+                  serviceType: bus.id,
+                  isStudent,
+                });
+                const oldFare = calculateFare(distanceKm, bus.previousRate);
+                const fareDifference =
+                  cardFare && oldFare !== null
+                    ? cardFare.normalFare - oldFare
+                    : 0;
 
                 return (
                   <button
@@ -200,28 +285,38 @@ export default function FareSummary({
                     </p>
 
                     <p className="mt-3 text-xs text-slate-500">
-                      Current-rate estimate
+                      {cardFare?.studentApplied
+                        ? "Student-rate estimate"
+                        : "Current-rate estimate"}
                     </p>
                     <p className="mt-1 break-words text-xl font-extrabold tracking-tight text-slate-950">
-                      {formatTaka(currentFare)}
+                      {cardFare ? formatTaka(cardFare.actualFare, 2) : "—"}
                     </p>
+
+                    {cardFare && (
+                      <p className="mt-1 text-xs font-medium text-emerald-700">
+                        ↑৳5: {formatTaka(cardFare.roundedTo5, 0)} · ↑৳10:{" "}
+                        {formatTaka(cardFare.roundedTo10, 0)}
+                      </p>
+                    )}
 
                     <div className="mt-3 border-t border-slate-200/80 pt-3">
                       <p className="text-xs text-slate-500">
                         Previous-rate estimate
                       </p>
                       <p className="mt-1 text-sm font-semibold text-slate-700">
-                        {formatTaka(oldFare)}
+                        {formatTaka(oldFare, 2)}
                       </p>
                     </div>
 
                     <div className="mt-3 flex items-center gap-1.5 text-xs font-semibold text-emerald-700">
                       <TrendingUp size={13} />
-                      +{formatTaka(fareDifference)}
+                      {fareDifference >= 0 ? "+" : ""}
+                      {formatTaka(fareDifference, 2)}
                     </div>
 
                     <p className="mt-2 text-[11px] leading-4 text-slate-500">
-                      {formatTaka(bus.currentRate)} per km
+                      {formatTaka(bus.currentRate, 2)} per km
                     </p>
                   </button>
                 );
@@ -235,18 +330,12 @@ export default function FareSummary({
                   How is the fare estimated?
                 </p>
                 <p className="mt-1 text-xs leading-5 text-slate-600">
-                  Estimated fare = road distance × rate per kilometre.
-                  Actual fares can differ because of official fare rules,
-                  minimum fares, rounding, routes, and operator practices.
+                  Normal fare = max(road distance × rate/km, minimum fare).
+                  For local buses, student fare = normal fare × 0.5. Ceiling
+                  rounding to ৳5 and ৳10 is calculated from that resulting fare.
                 </p>
               </div>
             </div>
-
-            <p className="mt-3 text-xs leading-5 text-slate-400">
-              The 45 km threshold is a rule configured for this project.
-              The rates and distance eligibility should be verified against
-              official transport regulations before real-world use.
-            </p>
           </>
         )}
       </div>

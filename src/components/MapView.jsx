@@ -1,4 +1,3 @@
-
 import { useEffect } from "react";
 
 import {
@@ -38,14 +37,26 @@ function MapClickHandler({ onMapClick }) {
   return null;
 }
 
-function MapFocus({ focusPoint }) {
+function MapViewport({ origin, destination, focusPoint, routeCoordinates }) {
   const map = useMap();
 
   useEffect(() => {
+    if (Array.isArray(routeCoordinates) && routeCoordinates.length >= 2) {
+      map.fitBounds(routeCoordinates, { padding: [40, 40] });
+      return;
+    }
+
+    if (origin && destination) {
+      map.fitBounds([origin.coordinates, destination.coordinates], {
+        padding: [48, 48],
+      });
+      return;
+    }
+
     if (focusPoint) {
       map.flyTo(focusPoint, 15, { duration: 1 });
     }
-  }, [focusPoint, map]);
+  }, [origin, destination, focusPoint, routeCoordinates, map]);
 
   return null;
 }
@@ -54,6 +65,7 @@ export default function MapView({
   origin,
   destination,
   focusPoint,
+  routeCoordinates = [],
   onMapClick,
 }) {
   return (
@@ -70,7 +82,19 @@ export default function MapView({
         />
 
         <MapClickHandler onMapClick={onMapClick} />
-        <MapFocus focusPoint={focusPoint} />
+        <MapViewport
+          origin={origin}
+          destination={destination}
+          focusPoint={focusPoint}
+          routeCoordinates={routeCoordinates}
+        />
+
+        {Array.isArray(routeCoordinates) && routeCoordinates.length >= 2 && (
+          <Polyline
+            positions={routeCoordinates}
+            pathOptions={{ color: "#059669", weight: 5, opacity: 0.85 }}
+          />
+        )}
 
         {origin && (
           <Marker position={origin.coordinates}>

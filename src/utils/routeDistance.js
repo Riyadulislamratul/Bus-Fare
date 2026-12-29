@@ -1,7 +1,19 @@
-
-const CACHE_KEY = "bus-fare-bd-stop-coordinates-v2";
+const CACHE_KEY = "bus-fare-bd-stop-coordinates-v3";
 const NOMINATIM_URL = "https://nominatim.openstreetmap.org/search";
 const OSRM_URL = "https://router.project-osrm.org/route/v1/driving";
+
+/**
+ * Rough geographic bounds used to catch ambiguous geocoding results
+ * (e.g., a stop name resolving to a town in another district).
+ */
+const REGION_BOUNDS = {
+  "dhaka and gazipur": {
+    minLat: 23.6,
+    maxLat: 24.15,
+    minLon: 90.2,
+    maxLon: 90.65,
+  },
+};
 
 function normalizeName(name) {
   return String(name)
@@ -11,6 +23,18 @@ function normalizeName(name) {
     .replace(/[^\p{L}\p{N}\s]/gu, "")
     .replace(/\s+/g, " ")
     .trim();
+}
+
+function isWithinRegionBounds(lat, lon, region) {
+  const bounds = REGION_BOUNDS[normalizeName(region)];
+  if (!bounds) return true;
+
+  return (
+    lat >= bounds.minLat &&
+    lat <= bounds.maxLat &&
+    lon >= bounds.minLon &&
+    lon <= bounds.maxLon
+  );
 }
 
 function readCache() {
@@ -79,30 +103,34 @@ async function geocodeStop(name, region, signal) {
     );
   }
 
-  // Select the first result in the requested country.
-  // This is still an approximation: geocoding cannot guarantee
-  // that a result represents the exact bus stop.
-  const result = results.find(
-    (item) => item.address?.country_code?.toLowerCase() === "bd"
-  );
+  // Prefer a result inside Bangladesh AND inside the expected corridor bounds.
+  const validResults = results.filter((item) => {
+    const isBd = item.address?.country_code?.toLowerCase() === "bd";
+    const lat = Number(item.lat);
+    const lon = Number(item.lon);
+    return (
+      isBd &&
+      Number.isFinite(lat) &&
+      Number.isFinite(lon) &&
+      isWithinRegionBounds(lat, lon, region)
+    );
+  });
 
-  if (!result) {
-    throw new Error(`No Bangladesh result found for "${name}".`);
+  if (!validResults.length) {
+    throw new Error(
+      `Ambiguous or out-of-area location returned for "${name}" (${region}). Coordinates need confirmation.`
+    );
   }
+
+  const result = validResults[0];
 
   const location = {
     name,
     lat: Number(result.lat),
     lon: Number(result.lon),
     displayName: result.display_name,
+    coordinatesVerified: false,
   };
-
-  if (
-    !Number.isFinite(location.lat) ||
-    !Number.isFinite(location.lon)
-  ) {
-    throw new Error(`Invalid coordinates returned for "${name}".`);
-  }
 
   cache[key] = location;
   saveCache(cache);
@@ -134,16 +162,14 @@ async function fetchRoadDistance(from, to, signal) {
 }
 
 /**
- * Estimate distance through the listed stops in travel order.
- *
- * region should be a useful geographic context such as
- * "Dhaka and Gazipur". Coordinates are still approximate unless
- * verified stop coordinates are provided by the dataset.
+ * Estimate road distance along the selected segment's listed stops in order.
+ * Only pass the boarding-to-destination slice (stopsBetween), never the
+ * whole route when the user chose a partial journey.
  */
 export async function calculateRouteSegmentDistance(
   stops,
   signal,
-  region = "Bangladesh"
+  region = "Dhaka and Gazipur"
 ) {
   if (!Array.isArray(stops) || stops.length < 2) {
     throw new Error("At least two stops are required.");
@@ -151,7 +177,7 @@ export async function calculateRouteSegmentDistance(
 
   const locations = [];
 
-  // Geocode stops sequentially to reduce requests to Nominatim.
+  // Geocode stops sequentially to respect Nominatim rate limits.
   for (const stop of stops) {
     if (signal?.aborted) {
       throw new DOMException("Request cancelled", "AbortError");
@@ -164,8 +190,8 @@ export async function calculateRouteSegmentDistance(
   let totalDurationMinutes = 0;
   const segments = [];
 
-  // Route between each adjacent pair, rather than trusting a single
-  // potentially strange route across all waypoints.
+  const isLocalCorridor = Boolean(REGION_BOUNDS[normalizeName(region)]);
+
   for (let i = 0; i < locations.length - 1; i++) {
     if (signal?.aborted) {
       throw new DOMException("Request cancelled", "AbortError");
@@ -176,16 +202,16 @@ export async function calculateRouteSegmentDistance(
 
     const segment = await fetchRoadDistance(from, to, signal);
 
-    // A huge distance between consecutive local stops often indicates
-    // a wrong geocoding result. Fail safely instead of showing a fake fare.
+    // Reject implausible gaps between consecutive local stops to avoid
+    // showing misleading fares caused by bad geocoding.
     if (
       !Number.isFinite(segment.distanceKm) ||
       segment.distanceKm <= 0 ||
-      (segment.distanceKm > 50 && region !== "Bangladesh")
+      (isLocalCorridor && segment.distanceKm > 25)
     ) {
       throw new Error(
-        `Suspicious distance between "${from.name}" and "${to.name}". ` +
-        "The stop coordinates need verification."
+        `Suspicious distance (${segment.distanceKm.toFixed(1)} km) between "${from.name}" and "${to.name}". ` +
+          "Please confirm stop locations."
       );
     }
 
@@ -208,5 +234,7 @@ export async function calculateRouteSegmentDistance(
     waypointCount: locations.length,
     coordinates: locations.map(({ lat, lon }) => [lat, lon]),
     segments,
+    isEstimate: true,
+    coordinatesVerified: false,
   };
 }

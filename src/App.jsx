@@ -24,6 +24,8 @@ import LocationSearch from "./components/LocationSearch";
 import FareSummary from "./components/FareSummary";
 import { fareRates, calculateFare, formatTaka } from "./data/fareRates";
 import BusRouteFinder from "./components/BusRouteFinder";
+import LongDistanceFinder from "./components/LongDistanceFinder";
+import { getCityCoordinates } from "./utils/cityCoordinates";
 
 const HISTORY_KEY = "bus-fare-bd-journey-history";
 const MAX_HISTORY = 10;
@@ -55,34 +57,89 @@ export default function App() {
 
   const [journeyHistory, setJourneyHistory] = useState(loadJourneyHistory);
   const [historyMessage, setHistoryMessage] = useState("");
+  const [selectedLongDistanceTrip, setSelectedLongDistanceTrip] = useState(null);
 
-  // Calculate the road route.
+  function resetRouteState() {
+    setRouteCoordinates([]);
+    setDistanceKm(null);
+    setDurationMinutes(null);
+    setRouteStatus("idle");
+    setRouteError("");
+  }
+
+  function saveJourneyToHistory(
+    journeyOrigin,
+    journeyDestination,
+    km,
+    minutes,
+    category
+  ) {
+    const bus = fareRates.find((item) => item.id === category);
+    if (!bus || !journeyOrigin || !journeyDestination || !Number.isFinite(km) || km <= 0) {
+      return;
+    }
+
+    const journeyId = [
+      journeyOrigin.coordinates.join(","),
+      journeyDestination.coordinates.join(","),
+    ].join("|");
+
+    const currentJourney = {
+      id: journeyId,
+      origin: journeyOrigin,
+      destination: journeyDestination,
+      distanceKm: km,
+      durationMinutes: minutes,
+      selectedCategory: category,
+      fare: calculateFare(km, bus.currentRate),
+      savedAt: new Date().toISOString(),
+    };
+
+    setJourneyHistory((previous) => {
+      const updated = [
+        currentJourney,
+        ...previous.filter((journey) => journey.id !== journeyId),
+      ].slice(0, MAX_HISTORY);
+
+      try {
+        localStorage.setItem(HISTORY_KEY, JSON.stringify(updated));
+      } catch {
+        // Continue working if browser storage is unavailable.
+      }
+
+      return updated;
+    });
+  }
+
+  function handleCategoryChange(categoryId) {
+    setSelectedCategory(categoryId);
+    if (routeStatus === "success" && origin && destination && Number.isFinite(distanceKm)) {
+      saveJourneyToHistory(origin, destination, distanceKm, durationMinutes, categoryId);
+    }
+  }
+
+  // Calculate the road route via OSRM whenever both locations change.
   useEffect(() => {
     if (!origin || !destination) {
-      setRouteCoordinates([]);
-      setDistanceKm(null);
-      setDurationMinutes(null);
-      setRouteStatus("idle");
-      setRouteError("");
-      return;
+      return undefined;
     }
 
     const sameLocation =
       origin.coordinates[0] === destination.coordinates[0] &&
       origin.coordinates[1] === destination.coordinates[1];
 
-    if (sameLocation) {
-      setRouteCoordinates([]);
-      setDistanceKm(null);
-      setDurationMinutes(null);
-      setRouteStatus("error");
-      setRouteError("Choose two different locations to calculate a route.");
-      return;
-    }
-
     const controller = new AbortController();
 
     async function fetchRoute() {
+      if (sameLocation) {
+        setRouteCoordinates([]);
+        setDistanceKm(null);
+        setDurationMinutes(null);
+        setRouteStatus("error");
+        setRouteError("Choose two different locations to calculate a route.");
+        return;
+      }
+
       setRouteStatus("loading");
       setRouteError("");
       setRouteCoordinates([]);
@@ -114,11 +171,14 @@ export default function App() {
         const points = route.geometry.coordinates.map(
           ([longitude, latitude]) => [latitude, longitude]
         );
+        const km = route.distance / 1000;
+        const minutes = route.duration / 60;
 
         setRouteCoordinates(points);
-        setDistanceKm(route.distance / 1000);
-        setDurationMinutes(route.duration / 60);
+        setDistanceKm(km);
+        setDurationMinutes(minutes);
         setRouteStatus("success");
+        saveJourneyToHistory(origin, destination, km, minutes, selectedCategory);
       } catch (error) {
         if (error.name === "AbortError") return;
 
@@ -132,61 +192,8 @@ export default function App() {
 
     fetchRoute();
     return () => controller.abort();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [origin, destination]);
-
-  // Save successfully calculated journeys.
-  useEffect(() => {
-    if (
-      routeStatus !== "success" ||
-      !origin ||
-      !destination ||
-      !Number.isFinite(distanceKm) ||
-      distanceKm <= 0
-    ) {
-      return;
-    }
-
-    const bus = fareRates.find((item) => item.id === selectedCategory);
-    if (!bus) return;
-
-    const journeyId = [
-      origin.coordinates.join(","),
-      destination.coordinates.join(","),
-    ].join("|");
-
-    const currentJourney = {
-      id: journeyId,
-      origin,
-      destination,
-      distanceKm,
-      durationMinutes,
-      selectedCategory,
-      fare: calculateFare(distanceKm, bus.currentRate),
-      savedAt: new Date().toISOString(),
-    };
-
-    setJourneyHistory((previous) => {
-      const updated = [
-        currentJourney,
-        ...previous.filter((journey) => journey.id !== journeyId),
-      ].slice(0, MAX_HISTORY);
-
-      try {
-        localStorage.setItem(HISTORY_KEY, JSON.stringify(updated));
-      } catch {
-        // Continue working if browser storage is unavailable.
-      }
-
-      return updated;
-    });
-  }, [
-    routeStatus,
-    origin,
-    destination,
-    distanceKm,
-    durationMinutes,
-    selectedCategory,
-  ]);
 
   function handleMapClick(coordinates) {
     const point = {
@@ -197,10 +204,12 @@ export default function App() {
     if (!origin || destination) {
       setOrigin(point);
       setDestination(null);
+      resetRouteState();
     } else {
       setDestination(point);
     }
 
+    setSelectedLongDistanceTrip(null);
     setFocusPoint(coordinates);
     setHistoryMessage("");
   }
@@ -209,8 +218,32 @@ export default function App() {
     if (type === "origin") setOrigin(location);
     else setDestination(location);
 
+    setSelectedLongDistanceTrip(null);
     setFocusPoint(location.coordinates);
     setHistoryMessage("");
+  }
+
+  function handleSelectLongDistanceTrip(route) {
+    const originCoords = getCityCoordinates(route.matchedOrigin);
+    const destCoords = getCityCoordinates(route.matchedDestination);
+
+    setSelectedLongDistanceTrip(route);
+
+    if (originCoords && destCoords) {
+      setOrigin({
+        name: `${route.matchedOrigin} (city reference)`,
+        coordinates: originCoords,
+      });
+      setDestination({
+        name: `${route.matchedDestination} (city reference)`,
+        coordinates: destCoords,
+      });
+      setFocusPoint(originCoords);
+      setHistoryMessage(
+        `Showing ${route.operatorName}: ${route.matchedOrigin} → ${route.matchedDestination} on the map.`
+      );
+      window.scrollTo({ top: 380, behavior: "smooth" });
+    }
   }
 
   function swapLocations() {
@@ -226,6 +259,8 @@ export default function App() {
     setOrigin(null);
     setDestination(null);
     setFocusPoint(null);
+    setSelectedLongDistanceTrip(null);
+    resetRouteState();
     setHistoryMessage("");
   }
 
@@ -422,6 +457,14 @@ export default function App() {
           </div>
         </section>
 <BusRouteFinder />
+        <LongDistanceFinder
+          onSelectTrip={handleSelectLongDistanceTrip}
+          selectedTrip={selectedLongDistanceTrip}
+          distanceKm={distanceKm}
+          durationMinutes={durationMinutes}
+          routeStatus={routeStatus}
+          routeError={routeError}
+        />
         {/* Balanced results dashboard */}
         <section className="grid items-start gap-6 lg:grid-cols-2">
           {/* Journey details */}
@@ -560,7 +603,7 @@ export default function App() {
             <FareSummary
               distanceKm={routeStatus === "success" ? distanceKm : null}
               selectedCategory={selectedCategory}
-              onCategoryChange={setSelectedCategory}
+              onCategoryChange={handleCategoryChange}
             />
           </div>
         </section>
